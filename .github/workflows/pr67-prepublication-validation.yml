@@ -1,0 +1,102 @@
+name: PR 67 pre-publication validation
+on:
+  workflow_dispatch:
+    inputs:
+      expected_sha:
+        description: 'Exact admitted PR 67 candidate commit'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: ewp-pr67-prepublication-validation
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: >-
+      github.repository == 'ericson-j-santos/chatgpt-operational-rules' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.run_attempt == '1' &&
+      inputs.expected_sha == '1a145ae0219636f440ecd338c99da71b48b98492'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      CANDIDATE_SHA: 1a145ae0219636f440ecd338c99da71b48b98492
+      CANDIDATE_TREE: d26331ff054604eb56a81f2e838a6aab17412308
+      IMMEDIATE_PARENT: ec87d77d47adcb6bcf60bfa5c800828070559783
+      MERGE_PARENT: b2d6d03620cd415d6fbdbd755852e8596ace1c55
+      PR_HEAD: e9f24dc85f662ce39e013b1bd07554882f524d76
+      PR_BASE: 76f52536c72b64cace49a24794895fe80867080a
+      PYTHONDONTWRITEBYTECODE: '1'
+    steps:
+      - name: Admit exactly the open same-repository draft
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        with:
+          script: |
+            const {data: pr} = await github.rest.pulls.get({owner: 'ericson-j-santos', repo: 'engineering-worker-pool', pull_number: 67});
+            const repository = 'ericson-j-santos/engineering-worker-pool';
+            if (pr.state !== 'open' || pr.draft !== true || pr.auto_merge != null ||
+                pr.head.repo?.full_name !== repository || pr.base.repo?.full_name !== repository ||
+                pr.head.ref !== 'feat/issue62-next-action-continuation-20261115' ||
+                pr.base.ref !== 'main' || pr.head.sha !== process.env.PR_HEAD ||
+                pr.base.sha !== process.env.PR_BASE) {
+              throw new Error('PR67_PREPUB_CONTEXT_CHANGED');
+            }
+      - name: Checkout only the immutable candidate
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09
+        with:
+          repository: ericson-j-santos/engineering-worker-pool
+          ref: 1a145ae0219636f440ecd338c99da71b48b98492
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Bind candidate tree, ancestry and exact delta
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$CANDIDATE_SHA"
+          test "$(git rev-parse HEAD^{tree})" = "$CANDIDATE_TREE"
+          test "$(git show -s --format=%P HEAD)" = "$IMMEDIATE_PARENT"
+          test "$(git show -s --format=%P "$IMMEDIATE_PARENT")" = "$MERGE_PARENT"
+          test "$(git show -s --format=%P "$MERGE_PARENT")" = "$PR_HEAD $PR_BASE"
+          git merge-base --is-ancestor "$PR_HEAD" HEAD
+          git merge-base --is-ancestor "$PR_BASE" HEAD
+          test -z "$(git status --porcelain --untracked-files=all)"
+          diff -u <(printf '%s\n' .github/workflows/candidate-canary.yml .github/workflows/ci.yml scripts/ci_native_ollama.sh tests/test_local_code_worker.py tests/test_local_worker_bootstrap.py tests/test_pull_local_model_image.py tests/test_structured_model_selection.py) \
+            <(git diff --name-only "$MERGE_PARENT" HEAD | LC_ALL=C sort)
+          git diff --check "$MERGE_PARENT" HEAD
+      - name: Set up Python 3.12
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97
+        with:
+          python-version: '3.12'
+      - name: Test CI structure and regressions without Docker or artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          python -m pip install --disable-pip-version-check --no-input --no-cache-dir -r requirements.txt PyYAML==6.0.2
+          bash -n scripts/ci_native_ollama.sh
+          node --test tests/test_governed_auto_merge.cjs
+          python -B -m pytest -o addopts='' -q -p no:cacheprovider
+          test -z "$(git status --porcelain --untracked-files=all)"
+      - name: Recheck the draft before issuing the test receipt
+        uses: actions/github-script@60a0d83039c74a4aee543508d2ffcb1c3799cdea
+        with:
+          script: |
+            const {data: pr} = await github.rest.pulls.get({owner: 'ericson-j-santos', repo: 'engineering-worker-pool', pull_number: 67});
+            if (pr.state !== 'open' || pr.draft !== true || pr.auto_merge != null ||
+                pr.head.sha !== process.env.PR_HEAD || pr.base.sha !== process.env.PR_BASE) {
+              throw new Error('PR67_PREPUB_CONTEXT_CHANGED');
+            }
+            core.info(JSON.stringify({
+              result: 'PR67_REGRESSION_SUITE_PASSED',
+              candidate_sha: process.env.CANDIDATE_SHA,
+              candidate_tree: process.env.CANDIDATE_TREE,
+              run_id: context.runId,
+              run_attempt: 1,
+              full_ci: false,
+              publication_authorized: false
+            }));

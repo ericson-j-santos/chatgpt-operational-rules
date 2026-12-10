@@ -28,6 +28,11 @@
       "size": 11317
     },
     {
+      "path": ".github/workflows/pr67-prepublication-validation.yml",
+      "sha256": "8f4ecda078e640afeb3a3829c967f1541acded2ed52634ab2f114623f4aea512",
+      "size": 4939
+    },
+    {
       "path": ".github/workflows/render-todo-gateway-bootstrap.yml",
       "sha256": "a7beb73d4b975bb201cc5a10902e74b1f107c81b5a0cd45a1a6ec8264f482ea8",
       "size": 1532
