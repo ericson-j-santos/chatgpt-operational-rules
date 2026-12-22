@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-11-10T00:19:49.639Z",
+  "generated_at": "2026-12-22T21:02:36.373425+00:00",
   "files": [
     {
       "path": ".gitattributes",
@@ -199,8 +199,8 @@
     },
     {
       "path": "render.yaml",
-      "sha256": "0f57bcb00b655912558544aba02dad5449ce5564ae053c1ce057d7bee14a3346",
-      "size": 983
+      "sha256": "0f5ac49193756ffe9a5edbdcfc4ab6ab138e01f457a113ca3a96487b22dfa43b",
+      "size": 1110
     },
     {
       "path": "rules/agent-durable-pr-gate.md",
@@ -784,8 +784,8 @@
     },
     {
       "path": "services/todo_gateway/README.md",
-      "sha256": "20a2f2e09f21ae21fc542b38cc6dd0f52033f85757e8f02be6e3ebc00d81c820",
-      "size": 3374
+      "sha256": "77b7eb03b3e6905191a302de3efd61bfd730edcb8e529798b309b13cd3127a17",
+      "size": 5048
     },
     {
       "path": "services/todo_gateway/__init__.py",
@@ -839,8 +839,8 @@
     },
     {
       "path": "services/todo_gateway/worker.py",
-      "sha256": "09fef454a846310f19b4c86fa63142fbf60dda8171d10cd22fde7c170e46ad21",
-      "size": 2898
+      "sha256": "647da5fbbac1075f61f65dbed453f68a7b7e2c04ad46382fa5ffc9d16511b0e4",
+      "size": 6453
     },
     {
       "path": "sql/todo_bus_postgres.sql",
@@ -1196,6 +1196,11 @@
       "path": "tests/test_todo_gateway_windows_s4u.py",
       "sha256": "a544a918395fae0b024a2480c40164a3b881b184d16a0043bf018f23adf9f9a1",
       "size": 3858
+    },
+    {
+      "path": "tests/test_todo_gateway_worker.py",
+      "sha256": "4d84c5683f27b66ade1035b1d3e97535439c8803ff2bbf7aa31cde2bd4b5975c",
+      "size": 4953
     },
     {
       "path": "tests/test_todo_sqlite_sink_replay.py",
