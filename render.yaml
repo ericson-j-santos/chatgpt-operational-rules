@@ -31,5 +31,9 @@ services:
         sync: false
       - key: TODO_WORKER_POLL_SECONDS
         value: "2"
+      - key: TODO_WORKER_POLL_MAX_SECONDS
+        value: "900"
+      - key: TODO_WORKER_POLL_BACKOFF_FACTOR
+        value: "2"
       - key: PYTHONUNBUFFERED
         value: "1"
