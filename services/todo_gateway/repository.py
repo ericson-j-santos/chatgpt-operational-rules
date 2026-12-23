@@ -16,6 +16,38 @@ class ReservedEvent:
     attempts: int
 
 
+class ReservationWrite:
+    """Only usable on the transaction holding the current queue row lock."""
+
+    def __init__(self, cursor: Any, item: ReservedEvent) -> None:
+        self.cursor = cursor
+        self.item = item
+        self.finished = False
+
+    def ack(self) -> bool:
+        if self.finished:
+            raise RuntimeError("reservation already finalized")
+        self.cursor.execute("SELECT todo_bus.ack_event(%s)", (self.item.event.event_id,))
+        accepted = bool(self.cursor.fetchone()[0])
+        if not accepted:
+            raise RuntimeError("reservation ack rejected")
+        self.finished = True
+        return accepted
+
+    def fail(self, error: str, *, max_attempts: int, backoff_seconds: int) -> str:
+        if self.finished:
+            raise RuntimeError("reservation already finalized")
+        self.cursor.execute(
+            "SELECT todo_bus.fail_event(%s,%s,%s,%s)",
+            (self.item.event.event_id, error, max_attempts, backoff_seconds),
+        )
+        state = str(self.cursor.fetchone()[0])
+        if state not in {"PENDING", "DLQ"}:
+            raise RuntimeError("reservation failure transition rejected")
+        self.finished = True
+        return state
+
+
 class PostgresQueueRepository:
     def __init__(self, dsn: str) -> None:
         if not dsn:
@@ -433,6 +465,36 @@ class PostgresQueueRepository:
                 payload = json.loads(payload)
             result.append(ReservedEvent(TodoEvent.from_dict(payload), int(attempts)))
         return result
+
+    @contextmanager
+    def reservation_guard(self, item: ReservedEvent) -> Iterator[ReservationWrite | None]:
+        """Serialize a logical key and pin the actual queue attempt until commit.
+
+        No lock or stale attempt means no Notion call. SKIP LOCKED in reserve_events
+        cannot reclaim the pinned row while this transaction remains healthy.
+        """
+        with self._connect() as conn, conn.cursor() as cur:
+            cur.execute("SELECT pg_try_advisory_xact_lock(hashtextextended(%s,0))",
+                        (item.event.idempotency_key,))
+            if not cur.fetchone()[0]:
+                yield None
+                return
+            cur.execute(
+                """
+                SELECT event_id FROM todo_bus.queue_events
+                WHERE event_id=%s AND idempotency_key=%s AND attempts=%s
+                  AND state='PROCESSING' AND lease_until > clock_timestamp()
+                FOR UPDATE SKIP LOCKED
+                """,
+                (item.event.event_id, item.event.idempotency_key, item.attempts),
+            )
+            if cur.fetchone() is None:
+                yield None
+                return
+            reservation = ReservationWrite(cur, item)
+            yield reservation
+            if not reservation.finished:
+                raise RuntimeError("reservation exited without final transition")
 
     @contextmanager
     def idempotency_lock(self, key: str) -> Iterator[None]:

@@ -40,8 +40,11 @@ class MemoryQueue:
         return [SimpleNamespace(event=self.events[event_id], attempts=self.attempts[event_id])]
 
     @contextlib.contextmanager
-    def idempotency_lock(self, key: str):
-        yield
+    def reservation_guard(self, item):
+        yield SimpleNamespace(
+            ack=lambda: self.ack(item.event.event_id),
+            fail=lambda error, **kwargs: self.fail(item.event.event_id, error, **kwargs),
+        )
 
     def ack(self, event_id: str) -> bool:
         self.processed.add(event_id)

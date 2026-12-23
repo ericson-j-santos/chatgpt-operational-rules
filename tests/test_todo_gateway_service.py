@@ -225,9 +225,12 @@ class FakeWorkerQueue:
         return [self.item]
 
     @contextlib.contextmanager
-    def idempotency_lock(self, key: str):
-        self.locked.append(key)
-        yield
+    def reservation_guard(self, item):
+        self.locked.append(item.event.idempotency_key)
+        yield SimpleNamespace(
+            ack=lambda: self.ack(item.event.event_id),
+            fail=lambda error, **kwargs: self.fail(item.event.event_id, error, **kwargs),
+        )
 
     def ack(self, event_id: str) -> bool:
         self.acked.append(event_id)
