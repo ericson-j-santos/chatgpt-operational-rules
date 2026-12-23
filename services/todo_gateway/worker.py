@@ -4,6 +4,7 @@ import argparse
 import logging
 import os
 import time
+import uuid
 from typing import Any
 
 from services.todo_gateway.notion_sink import (
@@ -14,6 +15,91 @@ from services.todo_gateway.notion_sink import (
 from services.todo_gateway.repository import PostgresQueueRepository
 
 LOGGER = logging.getLogger("todo_worker")
+
+# Structured lifecycle telemetry for each AutoContinue/worker execution
+# (one polling iteration). Events are emitted through LOGGER with
+# ``extra`` fields, following the gateway pattern (see gateway.py):
+#
+# - ``autocontinue.execution_started``: before ``process_once`` runs.
+#   Fields: event, correlation_id.
+# - ``autocontinue.execution_completed``: after ``process_once`` returns.
+#   Fields: event, correlation_id, duration_ms, result (the integer
+#   counters reserved/processed/retried/dlq only).
+# - ``autocontinue.execution_failed``: when ``process_once`` raises.
+#   Fields: event, correlation_id, duration_ms, failure_cause (the
+#   exception class name only -- never the exception message, payloads
+#   or secrets).
+#
+# Emission is fail-safe: a telemetry failure never changes the outcome
+# of the execution itself.
+EVENT_EXECUTION_STARTED = "autocontinue.execution_started"
+EVENT_EXECUTION_COMPLETED = "autocontinue.execution_completed"
+EVENT_EXECUTION_FAILED = "autocontinue.execution_failed"
+
+
+def emit_lifecycle_event(
+    event: str,
+    correlation_id: str,
+    *,
+    duration_ms: float | None = None,
+    result: dict[str, int] | None = None,
+    failure_cause: str | None = None,
+) -> None:
+    """Emit one lifecycle event; never raise."""
+    extra: dict[str, Any] = {"event": event, "correlation_id": correlation_id}
+    if duration_ms is not None:
+        extra["duration_ms"] = round(float(duration_ms), 3)
+    if result is not None:
+        extra["result"] = dict(result)
+    if failure_cause is not None:
+        extra["failure_cause"] = failure_cause
+    try:
+        LOGGER.info("autocontinue lifecycle %s", event, extra=extra)
+    except Exception:
+        # Telemetry must never break the execution it observes.
+        pass
+
+
+def run_execution(
+    queue: Any,
+    sink: Any,
+    *,
+    correlation_id: str | None = None,
+    clock: Any = time.monotonic,
+    emit: Any = emit_lifecycle_event,
+) -> dict[str, int]:
+    """Run one execution with started/completed/failed telemetry.
+
+    The exception from a failed execution is re-raised unchanged after
+    the failed event is emitted, preserving the previous behaviour.
+    """
+    effective_correlation_id = correlation_id or f"worker-{uuid.uuid4().hex}"
+
+    def _safe_emit(*args: Any, **kwargs: Any) -> None:
+        try:
+            emit(*args, **kwargs)
+        except Exception:
+            pass
+
+    started_at = clock()
+    _safe_emit(EVENT_EXECUTION_STARTED, effective_correlation_id)
+    try:
+        result = process_once(queue, sink)
+    except Exception as exc:
+        _safe_emit(
+            EVENT_EXECUTION_FAILED,
+            effective_correlation_id,
+            duration_ms=(clock() - started_at) * 1000.0,
+            failure_cause=type(exc).__name__,
+        )
+        raise
+    _safe_emit(
+        EVENT_EXECUTION_COMPLETED,
+        effective_correlation_id,
+        duration_ms=(clock() - started_at) * 1000.0,
+        result=result,
+    )
+    return result
 
 
 def process_once(
@@ -76,8 +162,7 @@ def main() -> int:
 
     queue, sink = build_from_env()
     while True:
-        result = process_once(queue, sink)
-        LOGGER.info("worker iteration %s", result)
+        result = run_execution(queue, sink)
         if args.once:
             return 0
         if result["reserved"] == 0:
