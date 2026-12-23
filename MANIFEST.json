@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-11-10T00:19:49.639Z",
+  "generated_at": "2026-12-23T01:15:08.821591+00:00",
   "files": [
     {
       "path": ".gitattributes",
@@ -784,8 +784,8 @@
     },
     {
       "path": "services/todo_gateway/README.md",
-      "sha256": "20a2f2e09f21ae21fc542b38cc6dd0f52033f85757e8f02be6e3ebc00d81c820",
-      "size": 3374
+      "sha256": "c2e45e6efb9fa6e0326b1ef97d74b4ecadd89a3259341a985be6f9c72df2af64",
+      "size": 4463
     },
     {
       "path": "services/todo_gateway/__init__.py",
@@ -839,8 +839,8 @@
     },
     {
       "path": "services/todo_gateway/worker.py",
-      "sha256": "09fef454a846310f19b4c86fa63142fbf60dda8171d10cd22fde7c170e46ad21",
-      "size": 2898
+      "sha256": "dc10ece89a4ba388c0813f1c750b493950c816c8957abb7096915378560d8fcb",
+      "size": 5826
     },
     {
       "path": "sql/todo_bus_postgres.sql",
@@ -1196,6 +1196,11 @@
       "path": "tests/test_todo_gateway_windows_s4u.py",
       "sha256": "a544a918395fae0b024a2480c40164a3b881b184d16a0043bf018f23adf9f9a1",
       "size": 3858
+    },
+    {
+      "path": "tests/test_todo_gateway_worker_telemetry.py",
+      "sha256": "b2bfb267d4f2b1c4767d6343047b9cfd6052e5d8b7a5c48f74abfb5c3f9a3c32",
+      "size": 4329
     },
     {
       "path": "tests/test_todo_sqlite_sink_replay.py",
