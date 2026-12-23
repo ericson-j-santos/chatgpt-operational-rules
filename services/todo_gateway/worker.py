@@ -26,31 +26,32 @@ def process_once(
     backoff_seconds: int = 30,
 ) -> dict[str, int]:
     reserved = queue.reserve(limit=limit, lease_seconds=lease_seconds)
-    result = {"reserved": len(reserved), "processed": 0, "retried": 0, "dlq": 0}
+    result = {"reserved": len(reserved), "processed": 0, "retried": 0, "dlq": 0,
+              "stale_or_busy": 0}
     for item in reserved:
-        try:
-            with queue.idempotency_lock(item.event.idempotency_key):
+        # Acquire the logical-key lock and validate the specific reservation
+        # before any remote side effect; keep both locks until ack/fail commits.
+        with queue.reservation_guard(item) as claim:
+            if claim is None:
+                result["stale_or_busy"] += 1
+                continue
+            try:
                 sink.upsert(item.event)
-                if not queue.ack(item.event.event_id):
+            except PermanentSinkError as exc:
+                target = claim.fail(str(exc), max_attempts=1, backoff_seconds=0)
+                result["dlq" if target == "DLQ" else "retried"] += 1
+            except Exception as exc:
+                target = claim.fail(
+                    str(exc), max_attempts=max_attempts,
+                    backoff_seconds=max(backoff_seconds, getattr(exc, "retry_after_seconds", 0)),
+                )
+                result["dlq" if target == "DLQ" else "retried"] += 1
+            else:
+                if not claim.ack():
+                    # Never attempt fail through a different connection after an
+                    # uncertain acknowledgement. Roll back; reconcile on retry.
                     raise TransientSinkError(f"ack failed for {item.event.event_id}")
-        except PermanentSinkError as exc:
-            target = queue.fail(
-                item.event.event_id,
-                str(exc),
-                max_attempts=1,
-                backoff_seconds=0,
-            )
-            result["dlq" if target == "DLQ" else "retried"] += 1
-        except Exception as exc:
-            target = queue.fail(
-                item.event.event_id,
-                str(exc),
-                max_attempts=max_attempts,
-                backoff_seconds=max(backoff_seconds, getattr(exc, "retry_after_seconds", 0)),
-            )
-            result["dlq" if target == "DLQ" else "retried"] += 1
-        else:
-            result["processed"] += 1
+                result["processed"] += 1
     return result
 
 
