@@ -38,6 +38,25 @@ The worker:
 
 The daily reconciliation remains a safety net and is not the primary event path.
 
+## Worker lifecycle telemetry
+
+Each worker execution (one polling iteration, the AutoContinue cycle)
+emits structured log events through the `todo_worker` logger, using
+`extra` fields (same pattern as the gateway):
+
+| Event | When | Fields |
+| --- | --- | --- |
+| `autocontinue.execution_started` | before the execution runs | `event`, `correlation_id` |
+| `autocontinue.execution_completed` | after it returns | `event`, `correlation_id`, `duration_ms`, `result` (integer counters `reserved`/`processed`/`retried`/`dlq` only) |
+| `autocontinue.execution_failed` | when it raises (re-raised unchanged) | `event`, `correlation_id`, `duration_ms`, `failure_cause` (exception class name only) |
+
+`correlation_id` is generated per execution as `worker-<uuid4 hex>`
+when the caller does not supply one, and is identical across the
+started/completed/failed pair of the same execution. Exception
+messages, payloads and secrets are never logged. Emission is
+fail-safe: a telemetry failure never changes the execution outcome.
+Polling behaviour (interval and when the worker sleeps) is unchanged.
+
 ## Security
 
 - fail closed when required environment is absent;
