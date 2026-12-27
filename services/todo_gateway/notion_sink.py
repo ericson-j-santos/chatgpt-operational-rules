@@ -199,6 +199,17 @@ class NotionTodoSink:
         guarded = "expected_page_last_edited_at" in event.todo
         expected_version = _version(event.todo["expected_page_last_edited_at"]) if guarded else None
         page_id = self._find_page(event.idempotency_key)
+        special = event.producer == "render-dev-todo4"
+        if special and not (
+            guarded and page_id and page_id.replace("-", "") == "3db4c12bae7c81b28903f703d51e23a4"
+            and self.data_source_id.replace("-", "") == "663a8805d9a648dc92a0308d7a9e87ac"
+            and event.idempotency_key == "00dca8e6aad6d365f8b153819872edc6640c1ee7f9a7a88e4a6527872b7c91ec"
+            and event.event_id == "evt-todo4-render-readyz-dco1v5lckfvc73fbp25g"
+            and event.correlation_id == "todo4-render-readyz-dco1v5lckfvc73fbp25g"
+            and event.todo.get("external_id") == "reqsys#1693"
+            and expected_version == _version("2026-12-23T23:12:24.704Z")
+        ):
+            raise PermanentSinkError("TODO-4 identity or version invalid")
         properties = self._properties(event)
         if page_id:
             current = self._read_page(page_id)
@@ -210,6 +221,11 @@ class NotionTodoSink:
                 return page_id  # Read-only replay: no PATCH, no timestamp churn.
             if guarded and _version(current.get("last_edited_time")) != expected_version:
                 raise PermanentSinkError("canonical TODO changed; refresh snapshot before retry")
+            if special:
+                baseline = {k: v for k, v in properties.items() if k != "Correlation ID"}
+                if not _properties_match(current["properties"], baseline):
+                    raise PermanentSinkError("TODO-4 baseline changed")
+                properties = {"Correlation ID": properties["Correlation ID"]}
             response = self._request("PATCH", f"/v1/pages/{page_id}", json={"properties": properties})
             if response.json().get("id") != page_id:
                 raise VerificationError("Notion write returned a different page identity")

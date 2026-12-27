@@ -114,10 +114,23 @@ def run_supervised(
     processes.append(("web", web))
 
     try:
+        approved = effective_env.get("TODO4_APPROVED_COMMIT", "")
+        if (len(approved) == 40 and approved == effective_env.get("RENDER_GIT_COMMIT")
+                and effective_env.get("RENDER_SERVICE_ID") == "srv-dakr45m7bikc73fm67lg"
+                and notion_projection_enabled(effective_env)):
+            mode = effective_env.get("TODO4_RUN_MODE")
+            if mode in ("dev", "resume"):
+                publisher = popen([sys.executable, "-m", "scripts.github_schedule_bridge",
+                                   "--todo4-" + mode], env=effective_env)
+                processes.append(("publisher", publisher))
         while True:
             for name, process in processes:
                 return_code = process.poll()
                 if return_code is not None:
+                    if name == "publisher":
+                        LOGGER.info("TODO4 publisher exited rc=%s", return_code)
+                        processes.remove((name, process))
+                        break
                     LOGGER.error("%s exited unexpectedly rc=%s", name, return_code)
                     return return_code if return_code != 0 else 1
             sleep(0.5)

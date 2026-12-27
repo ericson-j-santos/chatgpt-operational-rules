@@ -200,6 +200,112 @@ def _gateway_json(
     )
 
 
+def publish_todo4_dev(*, resume: bool = False) -> None:
+    """One controlled invocation inside the DEV service, after startup."""
+    import httpx
+    from scripts.todo_event_bus import TodoEvent
+    from services.todo_gateway.notion_sink import NotionTodoSink, _property_value, _version
+
+    def require(ok):
+        if not ok:
+            raise BridgeError("TODO-4 validation stopped; inspect receipts before retry")
+
+    key = "00dca8e6aad6d365f8b153819872edc6640c1ee7f9a7a88e4a6527872b7c91ec"
+    page = "3db4c12bae7c81b28903f703d51e23a4"
+    ds = "663a8805d9a648dc92a0308d7a9e87ac"
+    require(os.getenv("RENDER_SERVICE_ID") == "srv-dakr45m7bikc73fm67lg")
+    require(os.environ["NOTION_DATA_SOURCE_ID"].replace("-", "") == ds)
+    token = os.environ["TODO_GATEWAY_TOKEN"]
+    require(bool(token.strip()) and token == token.strip())
+    import psycopg
+    eid = "evt-todo4-render-readyz-dco1v5lckfvc73fbp25g"
+    def receipt():
+        with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as db:
+            db.execute("SET TRANSACTION READ ONLY")
+            return db.execute(
+                "SELECT payload,state,attempts FROM todo_bus.queue_events WHERE event_id=%s",
+                (eid,)).fetchone()
+
+    approved = os.environ.get("TODO4_APPROVED_COMMIT", "")
+    require(len(approved) == 40 and approved == os.environ.get("RENDER_GIT_COMMIT"))
+    require(os.environ.get("TODO4_RUN_MODE") == ("resume" if resume else "dev"))
+    prior = receipt()
+    require(not resume or prior is not None)
+    sink = NotionTodoSink(os.environ["NOTION_TOKEN"], os.environ["NOTION_DATA_SOURCE_ID"])
+    try:
+        pid = sink._find_page(key)
+        require(pid and pid.replace("-", "") == page)
+        before = sink._read_page(pid)
+        props = before["properties"]
+        if not prior:
+            require(_version(before["last_edited_time"]) == _version("2026-12-23T23:12:24.704Z"))
+        require(_property_value(props["Identificador externo"], "rich_text") == "reqsys#1693")
+        if not prior:
+            require(_property_value(props["Correlation ID"], "rich_text") ==
+                "todo-global-reqsys-runtime-reconcile-20260920")
+        event = dict(schema_version="1.0", event_type="todo.updated",
+                     event_id="evt-todo4-render-readyz-dco1v5lckfvc73fbp25g",
+                     correlation_id="todo4-render-readyz-dco1v5lckfvc73fbp25g",
+                     project="ReqSys", producer="render-dev-todo4",
+                     occurred_at=prior[0]["occurred_at"] if prior else utc_now_iso(), idempotency_key=key,
+                     todo=dict(title="Integrar TODO Global com ReqSys", type="Implementação",
+                               status="BLOQUEADO", external_id="reqsys#1693",
+                               blocker=_property_value(props["Bloqueio"], "rich_text"),
+                               next_action=_property_value(props["Próxima ação"], "rich_text"),
+                               expected_page_last_edited_at="2026-12-23T23:12:24.704Z"))
+        model = TodoEvent.from_dict(event)
+        expected = sink._properties(model)
+        from services.todo_gateway.notion_sink import _properties_match
+        require(_properties_match(props, {k: v for k, v in expected.items() if k != "Correlation ID"}))
+        if prior:
+            require(prior == (event, "PROCESSED", 1))
+            require(_properties_match(props, expected))
+            current = before
+            if not resume:
+                raise BridgeError("Existing receipt requires explicit audit before replay")
+        body = json.dumps(event, ensure_ascii=False, sort_keys=True).encode()
+        port = int(os.environ["PORT"])
+        require(0 < port < 65536)
+        with httpx.Client(base_url=f"http://127.0.0.1:{port}", trust_env=False,
+                          follow_redirects=False, timeout=15) as client:
+            for _ in range(20):
+                try:
+                    if client.get("/readyz", timeout=3).status_code == 200:
+                        break
+                except httpx.ConnectError:
+                    pass
+                time.sleep(1)
+            else:
+                raise BridgeError("gateway not ready")
+            for duplicate in ((True,) if prior else (False, True)):
+                response = client.post("/v1/events", content=body, headers={
+                    "Authorization": "Bearer " + token, "Content-Type": "application/json"})
+                require(response.status_code == 202)
+                result = response.json()
+                require(result.get("accepted") is True and result.get("duplicate") is duplicate
+                        and result.get("event_id") == event["event_id"]
+                        and result.get("correlation_id") == event["correlation_id"])
+                print(json.dumps({"event_id": event["event_id"], "duplicate": duplicate}))
+                if not duplicate:
+                    for _ in range(20):
+                        time.sleep(3)
+                        current = sink._read_page(pid)
+                        if _properties_match(current["properties"], expected) and receipt() == (event, "PROCESSED", 1):
+                            break
+                    else:
+                        raise BridgeError("projection not confirmed")
+                else:
+                    time.sleep(6)
+                    require(receipt() == (event, "PROCESSED", 1))
+                    require(sink._find_page(key) == pid)
+                    after = sink._read_page(pid)
+                    require(after["last_edited_time"] == current["last_edited_time"])
+                    require(_properties_match(after["properties"], expected))
+    finally:
+        sink.client.close()
+
+
+
 def _scheduler_event(run: WorkflowRun) -> tuple[dict[str, Any], str]:
     external_id = "todo-global-hourly-cycle"
     key = make_idempotency_key("AI Control Plane", "Automação", external_id)
@@ -408,4 +514,12 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    import sys
+    if sys.argv[1:] in (["--todo4-dev"], ["--todo4-resume"]):
+        try:
+            publish_todo4_dev(resume=sys.argv[1] == "--todo4-resume")
+        except Exception:
+            print("TODO4_STOPPED_CHECK_RECEIPTS", flush=True)
+            raise SystemExit(1) from None
+        raise SystemExit(0)
     raise SystemExit(main())
