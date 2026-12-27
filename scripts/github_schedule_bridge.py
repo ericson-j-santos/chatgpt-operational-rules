@@ -240,6 +240,8 @@ def publish_todo4_dev(*, resume: bool = False) -> None:
     require(not resume or prior is not None)
     sink = NotionTodoSink(os.environ["NOTION_TOKEN"], os.environ["NOTION_DATA_SOURCE_ID"])
     try:
+        sink._request("GET", "/v1/users/me")
+        sink._request("GET", f"/v1/data_sources/{ds}")
         pid = sink._find_page(key)
         require(pid and pid.replace("-", "") == page)
         before = sink._read_page(pid)
@@ -534,6 +536,10 @@ if __name__ == "__main__":
                             "ConnectTimeout", "PermanentSinkError", "TransientSinkError",
                             "VerificationError", "ConnectError", "ValueError"}:
                 kind = "other"
+            if kind == "PermanentSinkError":
+                import re
+                code = re.fullmatch(r"Notion HTTP ([45][0-9]{2})", str(exc))
+                kind = "Notion_" + (code.group(1) if code else "shape_or_duplicate")
             print("TODO4_STOPPED line=%d kind=%s" % (lines[-1] if lines else 0, kind), flush=True)
             raise SystemExit(1) from None
         raise SystemExit(0)
