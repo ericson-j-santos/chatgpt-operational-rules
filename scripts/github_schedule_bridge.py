@@ -220,7 +220,7 @@ def publish_todo4_dev(*, resume: bool = False) -> None:
     import psycopg
     eid = "evt-todo4-render-readyz-dco1v5lckfvc73fbp25g"
     def receipt():
-        with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=5) as db:
+        with psycopg.connect(os.environ["DATABASE_URL"], connect_timeout=15) as db:
             db.execute("SET TRANSACTION READ ONLY")
             return db.execute(
                 "SELECT payload,state,attempts FROM todo_bus.queue_events WHERE event_id=%s",
@@ -229,7 +229,14 @@ def publish_todo4_dev(*, resume: bool = False) -> None:
     approved = os.environ.get("TODO4_APPROVED_COMMIT", "")
     require(len(approved) == 40 and approved == os.environ.get("RENDER_GIT_COMMIT"))
     require(os.environ.get("TODO4_RUN_MODE") == ("resume" if resume else "dev"))
-    prior = receipt()
+    for attempt in range(3):
+        try:
+            prior = receipt()
+            break
+        except psycopg.OperationalError:
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
     require(not resume or prior is not None)
     sink = NotionTodoSink(os.environ["NOTION_TOKEN"], os.environ["NOTION_DATA_SOURCE_ID"])
     try:
@@ -518,8 +525,16 @@ if __name__ == "__main__":
     if sys.argv[1:] in (["--todo4-dev"], ["--todo4-resume"]):
         try:
             publish_todo4_dev(resume=sys.argv[1] == "--todo4-resume")
-        except Exception:
-            print("TODO4_STOPPED_CHECK_RECEIPTS", flush=True)
+        except Exception as exc:
+            import traceback
+            lines = [f.lineno for f in traceback.extract_tb(exc.__traceback__)
+                     if f.name == "publish_todo4_dev"]
+            kind = type(exc).__name__
+            if kind not in {"BridgeError", "KeyError", "OperationalError", "ReadTimeout",
+                            "ConnectTimeout", "PermanentSinkError", "TransientSinkError",
+                            "VerificationError", "ConnectError", "ValueError"}:
+                kind = "other"
+            print("TODO4_STOPPED line=%d kind=%s" % (lines[-1] if lines else 0, kind), flush=True)
             raise SystemExit(1) from None
         raise SystemExit(0)
     raise SystemExit(main())
