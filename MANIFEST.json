@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-29T19:55:00+00:00",
+  "generated_at": "2026-12-29T20:04:00+00:00",
   "files": [
     {
       "path": ".gitattributes",
@@ -79,8 +79,8 @@
     },
     {
       "path": "config/command-gateway.policy.json",
-      "sha256": "f4f00d4eae936db85550fe873f536aa752c460503f77b4bc0f65608e2cb87325",
-      "size": 3406
+      "sha256": "d03725e0b249f6c2915234488d64ea95c71d22a65b691ae380b29172bc61d9d6",
+      "size": 3596
     },
     {
       "path": "config/command-gateway.policy.noteri-wsl.json",
@@ -454,8 +454,8 @@
     },
     {
       "path": "scripts/install_command_gateway_host.py",
-      "sha256": "4b2c200680de7e0db6bd44905a246d7e1773b36d0f516d9756046e758827e35a",
-      "size": 80642
+      "sha256": "26ef065c15d896776eb127fe4560f8ffb75303c870aa3781505ec73ed3bf4e35",
+      "size": 83048
     },
     {
       "path": "scripts/install_gitlab_relay_registrar_windows.py",

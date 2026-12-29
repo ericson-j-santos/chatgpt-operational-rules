@@ -116,5 +116,12 @@
     }
   ],
   "governed_reconciliations": [],
-  "allowed_executable_specs": []
+  "allowed_executable_specs": [],
+  "admission83": {
+    "enabled": false,
+    "environment": "dev",
+    "required_roles": ["builder", "validator", "owner"],
+    "public_keys": {},
+    "runtime": "admission83-py314-v1"
+  }
 }

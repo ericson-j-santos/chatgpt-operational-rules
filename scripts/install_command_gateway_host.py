@@ -2047,12 +2047,52 @@ def write_blocked_receipt(install_root: Path | None, commit: str | None, error_t
         pass
 
 
+ADMISSION83_LOCK = """cryptography==50.0.0 --hash=sha256:bd1c592e4d5974f0d08d4888e432157adba757c66da0246918e43677fafa2d30
+cffi==2.1.1 --hash=sha256:3222ba5d678f80a030e6afbcc33dc1ae5cb45facabb61cee2c7016b8432fde48
+pycparser==3.12 --hash=sha256:a076f3f489b39b43ed13563a1dafe42447445bec2e294154ec5c57fcdda4c85e
+"""
+
+
+def prepare_admission83(bundle: Path, root: Path) -> Path:
+    """Provision a dedicated interpreter. No credential generation or activation."""
+    import venv
+    verify_bundle(bundle)
+    config = json.loads((bundle / "config/command-gateway.policy.json").read_bytes())
+    profile = config.get("admission83", {})
+    if (socket.gethostname().casefold() != "noteri" or sys.platform != "win32"
+            or sys.version_info[:2] != (3, 14) or profile != {
+                "enabled": False, "environment": "dev", "runtime": "admission83-py314-v1",
+                "required_roles": ["builder", "validator", "owner"], "public_keys": {}}):
+        raise HostBootstrapError("admission83_profile_rejected")
+    root = root.resolve(strict=True)
+    runtime = root / profile["runtime"]
+    runtime.mkdir(exist_ok=False)
+    try:
+        venv.EnvBuilder(with_pip=False, symlinks=False).create(runtime)
+        python = runtime / "Scripts/python.exe"
+        lock = runtime / "requirements.lock"
+        lock.write_text(ADMISSION83_LOCK, encoding="ascii")
+        subprocess.run([sys.executable, "-I", "-m", "pip", "--isolated", "--python",
+                        str(python), "install", "--disable-pip-version-check",
+                        "--require-hashes", "--only-binary=:all:", "--no-deps",
+                        "-r", str(lock)], check=True, capture_output=True, timeout=150)
+        subprocess.run([str(python), "-I", "-B", "-c",
+                        "from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey;"
+                        "Ed25519PublicKey.from_public_bytes(bytes([1])*32)"],
+                       check=True, capture_output=True, timeout=30)
+        return python
+    except Exception:
+        shutil.rmtree(runtime)
+        raise HostBootstrapError("admission83_provision_failed") from None
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Bootstrap inicial verificável do Command Gateway")
     parser.add_argument("--commit", required=True, help="SHA completo aprovado do repositório canônico")
     parser.add_argument("--expected-self-sha256", required=True, help="SHA-256 esperado deste próprio instalador")
     parser.add_argument("--install-root", type=Path, default=None)
     parser.add_argument("--work-root", type=Path, default=Path(r"C:\dev\chatgpt-workers"))
+    parser.add_argument("--prepare-admission83", action="store_true")
     ns = parser.parse_args()
     install_root: Path | None = None
     commit: str | None = None
@@ -2063,6 +2103,10 @@ def main() -> int:
         with tempfile.TemporaryDirectory(prefix="reqsys-host-bootstrap-") as tmp:
             bundle = Path(tmp)
             download_bundle(commit, bundle)
+            if ns.prepare_admission83:
+                prepare_admission83(bundle, install_root)
+                print("ADMISSION83_CRYPTO_STAGED_DISABLED")
+                return 0
             receipt = install_bundle(bundle, install_root, ns.work_root, commit)
         git_executable, git_source = resolve_git(install_root)
         validation_repo, validation_head = prepare_validation_repo(
