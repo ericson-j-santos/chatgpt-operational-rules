@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-29T10:45:35.066178+00:00",
+  "generated_at": "2026-12-29T14:37:11.095301+00:00",
   "files": [
     {
       "path": ".gitattributes",
@@ -86,6 +86,11 @@
       "path": "config/command-gateway.policy.noteri-wsl.json",
       "sha256": "e08bb142f06afdb9efc8077ae6bb483a66a3cf920b5b4b942b1227dbfc403cfa",
       "size": 3210
+    },
+    {
+      "path": "config/command-gateway.policy.noteri83.json",
+      "sha256": "b92370202f32dbe7bc38c629057ec87d07077c8b283298ea890c6b9e91ed0758",
+      "size": 3882
     },
     {
       "path": "config/command-gateway.policy.posix.json",
@@ -759,8 +764,8 @@
     },
     {
       "path": "scripts/update_command_gateway_host.py",
-      "sha256": "fa5d03b0cecb46cf02477af4a75c81c57b92d7b609d4bd4abd54f28a7b22b1a2",
-      "size": 50287
+      "sha256": "c6dca9c4a2ccf12bfea35107876683d90a00ba4afc2941119dc11e98d5683631",
+      "size": 52783
     },
     {
       "path": "scripts/validate_rules.py",

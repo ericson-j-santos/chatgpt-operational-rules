@@ -25,7 +25,45 @@ WINDOWS_POLICY_SOURCE = "config/command-gateway.policy.json"
 DEFAULT_RUNTIME_MAP = dict(bootstrap.RUNTIME_MAP)
 
 
-def runtime_map_for_profile(enabled: bool, *, platform: str, host: str) -> dict[str, str]:
+NOTERI83 = "config/command-gateway.policy.noteri83.json"
+
+
+def check_noteri83(bundle: Path, installed_policy: Path) -> None:
+    bootstrap.verify_bundle(bundle)
+    source = bundle / NOTERI83
+    if sha256_file(source) != "b92370202f32dbe7bc38c629057ec87d07077c8b283298ea890c6b9e91ed0758":
+        raise bootstrap.HostBootstrapError("noteri83_policy_hash")
+    desired = json.loads(source.read_bytes())
+    current = json.loads(installed_policy.read_bytes())
+    specs = desired["allowed_executable_specs"]
+    if current.get("allowed_executable_specs") not in ([], specs):
+        raise bootstrap.HostBootstrapError("noteri83_existing_specs")
+    current["allowed_executable_specs"] = specs
+    if current != desired:
+        raise bootstrap.HostBootstrapError("noteri83_policy_drift")
+    for spec in specs:
+        path = Path(spec["path"])
+        if path.resolve(strict=True) != path or sha256_file(path) != spec["sha256"]:
+            raise bootstrap.HostBootstrapError("noteri83_binary_changed")
+    binding = Path(specs[1]["path"]).parents[2] / "noteri83-bound.pending.json"
+    if sha256_file(binding) != "b5bb7483a0594353fd462615f609572422e358a759bb19409751572c422fd732":
+        raise bootstrap.HostBootstrapError("noteri83_binding_changed")
+    deps = json.loads(binding.read_bytes())["dependencies"]
+    folder = Path(specs[0]["path"]).parent
+    if set(deps) != {p.name for p in folder.iterdir()} or any(
+        (folder / n).resolve() != folder / n or sha256_file(folder / n) != v
+        for n, v in deps.items()
+    ):
+        raise bootstrap.HostBootstrapError("noteri83_dependency_changed")
+
+
+def runtime_map_for_profile(enabled: bool, *, platform: str, host: str, noteri83: bool = False) -> dict[str, str]:
+    if noteri83:
+        if enabled or platform != "nt" or host != "Noteri":
+            raise bootstrap.HostBootstrapError("noteri83_scope")
+        selected = dict(DEFAULT_RUNTIME_MAP)
+        selected[NOTERI83] = selected.pop(WINDOWS_POLICY_SOURCE)
+        return selected
     """Select a SHA-pinned policy without widening the default Windows bundle."""
     mapping = dict(DEFAULT_RUNTIME_MAP)
     if enabled:
@@ -797,6 +835,7 @@ def main() -> int:
     parser.add_argument("--expected-legacy-receipt-sha256")
     parser.add_argument("--expected-legacy-manifest-sha256")
     parser.add_argument("--noteri-wsl-inventory-profile", action="store_true")
+    parser.add_argument("--noteri83-version-only", action="store_true")
     ns = parser.parse_args()
 
     install_root = ns.install_root or bootstrap.default_install_root()
@@ -837,8 +876,11 @@ def main() -> int:
             raise bootstrap.HostBootstrapError(
                 "perfil WSL exige atualização governada, não stage-only"
             )
+        if ns.noteri83_version_only and legacy_requested:
+            raise bootstrap.HostBootstrapError("noteri83_legacy_conflict")
         bootstrap.RUNTIME_MAP = runtime_map_for_profile(
             ns.noteri_wsl_inventory_profile,
+            noteri83=ns.noteri83_version_only,
             platform=os.name,
             host=socket.gethostname(),
         )
@@ -943,6 +985,8 @@ def main() -> int:
             bundle = Path(tmp)
             phase = "download_bundle"
             bootstrap.download_bundle(commit, bundle)
+            if ns.noteri83_version_only:
+                check_noteri83(bundle, existing_policy)
 
             if (
                 not journal_recovered
@@ -951,6 +995,7 @@ def main() -> int:
                 and previous_receipt.get("source_commit") == commit
                 and previous_receipt.get("noteri_wsl_inventory_profile", False)
                 == ns.noteri_wsl_inventory_profile
+                and previous_receipt.get("noteri83_version_only", False) == ns.noteri83_version_only
             ):
                 phase = "idempotent_readback"
                 desired = desired_runtime_state(
@@ -971,6 +1016,7 @@ def main() -> int:
                     "transaction_id": transaction_id,
                     "source_commit": commit,
                     "noteri_wsl_inventory_profile": ns.noteri_wsl_inventory_profile,
+                    "noteri83_version_only": ns.noteri83_version_only,
                     "verified_at": utc_now(),
                     "install_root": str(install_root),
                     "backup_dir": previous_receipt.get("backup_dir"),
@@ -1116,6 +1162,7 @@ def main() -> int:
             "transaction_id": transaction_id,
             "source_commit": commit,
             "noteri_wsl_inventory_profile": ns.noteri_wsl_inventory_profile,
+            "noteri83_version_only": ns.noteri83_version_only,
             "rules_version": result.get("rules_version"),
             "updated_at": utc_now(),
             "host": result.get("host"),
