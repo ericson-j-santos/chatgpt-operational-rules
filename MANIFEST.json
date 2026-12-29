@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-29T14:37:11.095301+00:00",
+  "generated_at": "2026-12-29T19:55:00+00:00",
   "files": [
     {
       "path": ".gitattributes",
@@ -274,8 +274,8 @@
     },
     {
       "path": "rules/github-workflow.md",
-      "sha256": "7fa5ab43484e2c73e9f3dd9042cefce1a88f767f0b8eb3d05f652a7f0cbfabeb",
-      "size": 4125
+      "sha256": "dd1927aacbc17e636c913a8fd8b2a81536cf1deddac6175c3d4b07c31eebbe53",
+      "size": 5316
     },
     {
       "path": "rules/log-driven-improvement.md",
@@ -349,8 +349,8 @@
     },
     {
       "path": "scripts/command_gateway.py",
-      "sha256": "4fddf4f484d0b02d4d0f73b1554aa968ce612e7e3fefc283db20a3a57c2a83d8",
-      "size": 76301
+      "sha256": "c6e4700f045d9abe2fe6117ca656e323f77f73971e5602671105215f970e54bb",
+      "size": 80421
     },
     {
       "path": "scripts/command_gateway_e2e.py",
@@ -871,6 +871,11 @@
       "path": "templates/status-report.md",
       "sha256": "17cabbd4a9092b80b11e69a94ed7d40dd8df875b3147601b6cd9cd73caccbc94",
       "size": 147
+    },
+    {
+      "path": "tests/test_admission83.py",
+      "sha256": "764a7ee175d79e24507fa5cc34e51ad792d0f42e1193d3feaa4692b1b04c6b5b",
+      "size": 2700
     },
     {
       "path": "tests/test_command_gateway.py",

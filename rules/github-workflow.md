@@ -60,3 +60,22 @@ não elimina a validação independente nem dispensa autorizações de integraç
 
 Copilot Code Review é opcional; somente usar com licença, saldo/franquia
 e bloqueio de overage comprovados. Não presumir aprovação ou custo zero.
+
+## Admissão compensatória local da #83
+
+Aplicável só ao Noteri em DEV, ao repositório reqsys-engineering-orchestrator,
+à revisão 2a359caa5989b8e4b5f258e307d46741fbb8d022 e à base
+a6f8b3c3295fbf0feceb17506068a65473aafebf. Desligada por padrão.
+Exige perfil instalado pelo atualizador oficial, três chaves públicas distintas
+fixadas pelo controlador e assinaturas em sequência do construtor, validador
+independente e proprietário. Vincular o relatório, os quatro resultados,
+o estado real da proteção e a revisão da política. Recusar divergência,
+expiração, repetição e custo. A autorização expira em até cinco minutos.
+
+Quando a API comprovar que a proteção nativa está desativada, a admissão
+local exige também exclusividade de escrita comprovada por auditoria
+independente e autorização específica do proprietário para o risco residual.
+Não converter ausência de proteção em proteção ativa. Estado desconhecido
+bloqueia. A admissão é apenas um recibo local. A integração exige controle
+de concorrência sobre base e revisão, releitura no destino e todos os demais
+critérios vigentes. A política não autoriza instalação nem acesso remoto.

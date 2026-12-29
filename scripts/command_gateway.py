@@ -1598,6 +1598,80 @@ def event_args(args: Sequence[str]) -> list[str]:
     return [redact(item) for item in args]
 
 
+def admission83(policy, read, signatures, expires, ledger):
+    """Trusted in-process inputs only. Does not perform a merge or start a host."""
+    import sqlite3
+    import time
+    import hashlib
+    import socket
+
+    def encode(value):
+        return json.dumps(value, sort_keys=True, separators=(",", ":"), allow_nan=False).encode()
+    def require(condition):
+        if not condition:
+            raise ValueError("admission83 denied")
+    try:
+        from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+        require(socket.gethostname().casefold() == "noteri" and sys.platform == "win32")
+        cfg = policy["admission83"]
+        require(cfg["enabled"] is True and cfg["environment"] == "dev")
+        roles = ("builder", "validator", "owner")
+        require(set(cfg["public_keys"]) == set(signatures) == set(roles))
+        keys = {k: bytes.fromhex(v) for k,v in cfg["public_keys"].items()}
+        require(len(set(keys.values())) == 3)
+        require(type(expires) is int and 0 < expires - time.time() <= 300)
+        require(not ledger.in_transaction and ledger.isolation_level is not None)
+        s = read()
+        frozen = encode(s)
+        expected = dict(repo="ericson-j-santos/reqsys-engineering-orchestrator", pr=83,
+            head="2a359caa5989b8e4b5f258e307d46741fbb8d022", branch="main",
+            base="a6f8b3c3295fbf0feceb17506068a65473aafebf", open=True,
+            draft=False, mergeable=True, protected=False, cost_centavos=0,
+            exclusive_writer=True, residual_risk_accepted=True, environment="dev",
+            protection_observed=True)
+        require(all(encode(s[k]) == encode(v) for k,v in expected.items()))
+        for field in ("independent_report_sha256","writer_audit_sha256","owner_decision_sha256"):
+            require(re.fullmatch("[a-f0-9]{64}",s[field]))
+        runs = [[52597240773,"Native Desktop Migration","completed","success"],[52597240798,"CI","completed","success"],[52597240783,"Agent Core v0.1 — GitHub diagnostics","completed","success"],[52597240757,"CI Reliability Evidence (Observe)","completed","success"]]
+        require(encode(sorted(s["runs"])) == encode(sorted(runs)))
+        chain = encode(["noteri83-compensatory-v1",s,expires,
+                        hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+                        "14561f3815351e5528e768d411bae22f4739485ae70304f86daa03463f36c766"])
+        for role in roles:
+            Ed25519PublicKey.from_public_bytes(keys[role]).verify(signatures[role],role.encode()+chain)
+            chain += signatures[role]
+        with ledger:
+            ledger.execute("CREATE TABLE IF NOT EXISTS admissions(id TEXT PRIMARY KEY, digest BLOB)")
+            ledger.execute("INSERT INTO admissions VALUES(?,?)",(expected["head"],hashlib.sha256(chain).digest()))
+            require(encode(read()) == frozen and 0 < expires-time.time() <= 300)
+        return True
+    except Exception:
+        return False
+
+
+def admit83_session(cwd, session_id, read, signatures, expires):
+    """Internal API only. Never accepts a caller-selected policy or ledger."""
+    import sqlite3
+    from contextlib import closing
+    policy = load_policy(Path("C:/dev/chatgpt-command-gateway/config/policy.json"))
+    if policy.get("require_session_bootstrap") is not True or not policy.get("admission83"):
+        return False
+    cwd = canonical_existing_directory(cwd)
+    assert_allowed_path(cwd, policy)
+    enforce_session(policy, session_id, cwd, 2)
+    state = git_state(cwd, True, policy)
+    import uuid
+    correlation = str(uuid.uuid4())
+    with repository_lock(state, policy, correlation):
+        db = secure_state_path(policy, "admission83", "ledger.sqlite", create_parent=True)
+        with closing(sqlite3.connect(db)) as ledger:
+            ok = admission83(policy, read, signatures, expires, ledger)
+        append_event(policy, dict(timestamp=utc_now(), action="admission83",
+                                  correlation_id=correlation, session_id=session_id,
+                                  result="admitted" if ok else "blocked"))
+        return ok
+
+
 def inspect(cwd: Path, policy: dict[str, Any], correlation_id: str, session_id: str | None = None) -> int:
     cwd = canonical_existing_directory(cwd)
     assert_allowed_path(cwd, policy)
