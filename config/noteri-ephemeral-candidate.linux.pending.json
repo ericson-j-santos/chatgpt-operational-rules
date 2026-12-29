@@ -1,0 +1,28 @@
+{
+  "windows": {
+    "noteri_ephemeral_candidate": {
+      "role": "windows_host",
+      "enabled": false,
+      "host": "Noteri",
+      "guest_os": "linux",
+      "ephemeral": true,
+      "repository": "ericson-j-santos/reqsys-engineering-orchestrator",
+      "head": "93326fb867f03fbdbc76aef2e4561362d2c3d214",
+      "qemu_path": null,
+      "qemu_sha256": null
+    }
+  },
+  "linux": {
+    "noteri_ephemeral_candidate": {
+      "enabled": false,
+      "host": null,
+      "os": "linux",
+      "ephemeral": true,
+      "repository": "ericson-j-santos/reqsys-engineering-orchestrator",
+      "head": "93326fb867f03fbdbc76aef2e4561362d2c3d214",
+      "root": null,
+      "listener_sha256": null,
+      "role": "runner"
+    }
+  }
+}

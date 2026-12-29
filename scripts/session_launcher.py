@@ -795,6 +795,62 @@ def launch(
     return result
 
 
+def candidate_preflight(ns: argparse.Namespace) -> dict:
+    if (not ns.session_id or not ns.expected_head or ns.diagnose or ns.sync_ref
+            or ns.session_prefix or ns.require_runner_version_preflight
+            or not _python_started_without_bytecode()):
+        raise cg.GatewayError("candidate_arguments_invalid")
+    policy = cg.load_policy(ns.policy)
+    repo = cg.canonical_existing_directory(ns.repo)
+    cg.assert_allowed_path(repo, policy)
+    if not policy.get("require_session_bootstrap"):
+        raise cg.GatewayError("candidate_session_required")
+    cg.enforce_session(policy, ns.session_id, repo, risk=2)
+    state = cg.git_state(repo, policy=policy)
+    if not state or state.head != ns.expected_head or state.status_count:
+        raise cg.GatewayError("candidate_source_changed")
+    cfg = policy.get("noteri_ephemeral_candidate")
+    if not isinstance(cfg, dict) or cfg.get("enabled") is not True:
+        raise cg.GatewayError("candidate_profile_missing")
+    if (cfg.get("head") != state.head or cfg.get("ephemeral") is not True
+            or cfg.get("repository") != "ericson-j-santos/reqsys-engineering-orchestrator"):
+        raise cg.GatewayError("candidate_binding_invalid")
+    if cfg.get("role") == "windows_host":
+        if (sys.platform != "win32" or socket.gethostname().casefold() != "noteri"
+                or cfg.get("host") != "Noteri" or cfg.get("guest_os") != "linux"):
+            raise cg.GatewayError("candidate_host_invalid")
+        binary = Path(cfg.get("qemu_path") or ".")
+        if (not binary.is_absolute() or binary.name.casefold() not in
+                {"qemu.exe", "qemu-system-x86_64.exe"} or not binary.is_file()):
+            raise cg.GatewayError("candidate_qemu_missing")
+        cg.assert_no_link_components(binary, field="qemu")
+        cg.assert_allowed_path(binary.parent, policy)
+        cg.validate_command([str(binary), "--version"], 1, policy, repo)
+        if hashlib.sha256(binary.read_bytes()).hexdigest() != cfg.get("qemu_sha256"):
+            raise cg.GatewayError("candidate_qemu_digest_invalid")
+        return dict(phase="windows_host", host_integrity_ok=True, head=state.head,
+                    session_id=ns.session_id, execution_authorized=False,
+                    registration_authorized=False, guest_validated=False)
+    if (cfg.get("role") != "runner" or cfg.get("host") != socket.gethostname()
+            or cfg.get("os") != sys.platform or sys.platform not in ("linux", "win32")):
+        raise cg.GatewayError("candidate_binding_invalid")
+    root = Path(cfg.get("root") or ".")
+    listener = root / "bin" / ("Runner.Listener.exe" if os.name == "nt" else "Runner.Listener")
+    if not root.is_absolute() or not listener.is_file():
+        raise cg.GatewayError("candidate_listener_missing")
+    cg.assert_no_link_components(listener, field="candidate")
+    cg.assert_allowed_path(root, policy)
+    cg.assert_allowed_executable(str(listener), policy)
+    digest = cfg.get("listener_sha256")
+    if hashlib.sha256(listener.read_bytes()).hexdigest() != digest:
+        raise cg.GatewayError("candidate_digest_invalid")
+    evidence = rvp.check_noteri_candidate(root)
+    if hashlib.sha256(listener.read_bytes()).hexdigest() != digest:
+        raise cg.GatewayError("candidate_changed")
+    return dict(evidence, head=state.head, listener_sha256=digest,
+                execution_authorized=False, session_id=ns.session_id)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Inicializador único de sessão governada")
     parser.add_argument("--policy", type=Path, required=True)
@@ -817,6 +873,7 @@ def main() -> int:
         "--sync-ref",
         help="Permite sincronização governada com expected-head usando remote/branch.",
     )
+    parser.add_argument("--noteri-pre-registration", action="store_true")
     ns = parser.parse_args()
     correlation_id = ns.correlation_id or f"launcher-{os.getpid()}"
     phase = {"value": "arguments_parsed"}
@@ -825,6 +882,17 @@ def main() -> int:
         phase["value"] = value
 
     try:
+        if ns.noteri_pre_registration:
+            set_phase("candidate_preflight")
+            try:
+                evidence = candidate_preflight(ns)
+            except cg.GatewayError:
+                raise
+            except (RuntimeError, ValueError, TypeError, OSError) as exc:
+                raise cg.GatewayError("candidate_failed:" + type(exc).__name__) from exc
+            cg.emit_json(evidence)
+            return 0 if (evidence.get("host_integrity_ok") is True or
+                         evidence.get("candidate_version_ok") is True) else EXIT_SESSION_LAUNCHER
         if ns.diagnose:
             set_phase("diagnostic_validate_runtime")
             if not _python_started_without_bytecode():

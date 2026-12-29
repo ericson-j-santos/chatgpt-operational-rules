@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-22T21:02:36.373425+00:00",
+  "generated_at": "2026-12-29T10:45:35.066178+00:00",
   "files": [
     {
       "path": ".gitattributes",
@@ -96,6 +96,11 @@
       "path": "config/host-readiness.json",
       "sha256": "7152a20ef9b7194c89701a5a28c56f9d6312a7a33094732b049cd38c657f27d5",
       "size": 1461
+    },
+    {
+      "path": "config/noteri-ephemeral-candidate.linux.pending.json",
+      "sha256": "4e8ff9b88af64dc19e60fb144ed08f889b5f273efd6d4e9160143907fe5699e8",
+      "size": 730
     },
     {
       "path": "config/owner-risk3-exceptions.example.json",
@@ -339,8 +344,8 @@
     },
     {
       "path": "scripts/command_gateway.py",
-      "sha256": "805c0b4d71fec9690efa6296e9672a5be2e69287d725d15db9e7560d0e943380",
-      "size": 76092
+      "sha256": "4fddf4f484d0b02d4d0f73b1554aa968ce612e7e3fefc283db20a3a57c2a83d8",
+      "size": 76301
     },
     {
       "path": "scripts/command_gateway_e2e.py",
@@ -624,8 +629,8 @@
     },
     {
       "path": "scripts/runner_version_preflight.py",
-      "sha256": "4ec5f4af67d7b8e5b859d7093241c6bcfa2dee9d9e37ec73f593b9c40784e09f",
-      "size": 12120
+      "sha256": "04f17385bce35b3cec39080ad9e23892e295366d8f234a1be6017949f2faa961",
+      "size": 14130
     },
     {
       "path": "scripts/security_agent_rag_monitor.py",
@@ -644,8 +649,8 @@
     },
     {
       "path": "scripts/session_launcher.py",
-      "sha256": "06483900e3ec378c7798b98a6399ea6c8868a19cb0b00fbaf42bdf31d4a6a8d4",
-      "size": 32858
+      "sha256": "4d3b68c564b7d7fc93952a4f420d54ec5d964d22052eeb428c0a397720202872",
+      "size": 36931
     },
     {
       "path": "scripts/session_launcher_e2e.py",
@@ -968,6 +973,16 @@
       "size": 2582
     },
     {
+      "path": "tests/test_noteri_candidate.py",
+      "sha256": "4df7b91a3e785a4867db15471752b4384ddc5ea552603d71369fe9933e24a87d",
+      "size": 2067
+    },
+    {
+      "path": "tests/test_noteri_candidate_flow.py",
+      "sha256": "9dc0b947641238651abaa475ee13f077364fb3a1af449356e4efddb733592d1b",
+      "size": 4137
+    },
+    {
       "path": "tests/test_noteri_gateway_legacy_v1_rebaseline.py",
       "sha256": "e86c08f2ac2a8d2800c6ebad81ac606fa2ab517b0fb47e0fd34e0f7e4b51f5e5",
       "size": 19982
@@ -1134,8 +1149,8 @@
     },
     {
       "path": "tests/test_session_launcher.py",
-      "sha256": "253f78a9202abb871dc2eeff6fc80dd2abc64880e165ce9d9c398e112a0daa20",
-      "size": 15419
+      "sha256": "a28b7351a2042076b999a769f0678492e0d46388d92f1e3109add4a05c8706fe",
+      "size": 15440
     },
     {
       "path": "tests/test_session_launcher_diagnostic.py",

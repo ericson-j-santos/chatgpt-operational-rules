@@ -746,6 +746,9 @@ def validate_command(args: Sequence[str], risk: int, policy: dict[str, Any], cwd
             raise GatewayError(str(exc)) from None
         return
     exe = assert_allowed_executable(args[0], policy)
+    if exe in {"qemu", "qemu-system-x86_64", "runner.listener"}:
+        if not Path(args[0]).is_absolute() or list(args[1:]) != ["--version"]:
+            raise GatewayError("candidate_command_out_of_scope")
     if any(meta in arg for arg in args for meta in SHELL_META):
         raise GatewayError("composição/redirecionamento de shell bloqueado")
     if policy.get("deny_inline_code", True):

@@ -283,6 +283,43 @@ def build_evidence(*, installed: RunnerVersion, token: str | None = None) -> dic
     return result
 
 
+def check_noteri_candidate(
+    verified_root: Path, *, token: str | None = None
+) -> dict[str, Any]:
+    """Only for a protected, integrity-verified staging root supplied by the gateway.
+    Never expose the root as a CLI argument. No registration or session authority.
+    """
+    if os.environ.get("RUNNER_TEMP") or os.environ.get("GITHUB_ACTIONS"):
+        raise RuntimeError("use_job_preflight")
+    if not verified_root.is_absolute() or verified_root.resolve(strict=True) != verified_root:
+        raise RuntimeError("candidate_root_invalid")
+    listener = verified_root / "bin" / ("Runner.Listener.exe" if os.name == "nt" else "Runner.Listener")
+    if not listener.is_file() or listener.resolve(strict=True) != listener:
+        raise RuntimeError("candidate_listener_invalid")
+    if os.name != "nt" and listener.with_name("Runner.Listener.exe").exists():
+        raise RuntimeError("candidate_listener_ambiguous")
+    installed = detect_runner_version(verified_root)
+    repo = "ericson-j-santos/reqsys-engineering-orchestrator"
+    status, dep = fetch_deprecation(repo, installed, token)
+    result = evaluate_policy(
+        installed=installed, deprecation=dep, deprecation_status=status,
+        latest_release=None, latest_status="not_requested", now=utc_now(),
+    )
+    complete = status == "ok" and isinstance(dep, dict) and all(
+        key in dep and (dep[key] is None or
+                        (isinstance(dep[key], str) and bool(dep[key].strip())))
+        for key in ("registration_deprecates_at", "runtime_deprecates_at")
+    )
+    return {
+        "phase": "pre_registration", "repository": repo,
+        "installed_version": str(installed), "deprecation_api_status": status,
+        "candidate_version_ok": bool(complete and result["registration_supported"]
+                                     and result["runtime_supported_now"]),
+        "runtime_supported_now": None, "job_received": False,
+        "registration_authorized": False, "checked_at": utc_now().isoformat(),
+    }
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--evidence-file", type=Path, required=True)
