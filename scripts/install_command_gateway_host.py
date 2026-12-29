@@ -2104,6 +2104,13 @@ def main() -> int:
             bundle = Path(tmp)
             download_bundle(commit, bundle)
             if ns.prepare_admission83:
+                fixed = Path("C:/dev/chatgpt-command-gateway")
+                if install_root != fixed or fixed.resolve(strict=True) != fixed:
+                    raise HostBootstrapError("admission83_root_invalid")
+                active = json.loads((fixed / "config/policy.json").read_bytes())
+                wanted = json.loads((bundle / "config/command-gateway.policy.json").read_bytes())
+                if active != wanted or sha256_file(fixed / "bin/command_gateway.py") != sha256_file(bundle / "scripts/command_gateway.py"):
+                    raise HostBootstrapError("admission83_install_verified_runtime_first")
                 prepare_admission83(bundle, install_root)
                 print("ADMISSION83_CRYPTO_STAGED_DISABLED")
                 return 0

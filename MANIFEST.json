@@ -454,8 +454,8 @@
     },
     {
       "path": "scripts/install_command_gateway_host.py",
-      "sha256": "26ef065c15d896776eb127fe4560f8ffb75303c870aa3781505ec73ed3bf4e35",
-      "size": 83048
+      "sha256": "360566d82bd507ec24adeb4467a6398d4287c8dca04e2fc04bd8130a9484e6f2",
+      "size": 83675
     },
     {
       "path": "scripts/install_gitlab_relay_registrar_windows.py",
