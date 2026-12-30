@@ -26,13 +26,34 @@ jobs:
     name: Rules, Gateway, Session Bootstrap and E2E gate
     outputs:
       manual_pr_verified: ${{ steps.bind.outputs.manual_pr_verified }}
-    runs-on: ubuntu-24.04
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name != 'pull_request' ||
+        (github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.user.login == github.repository_owner &&
+         github.event.pull_request.base.ref == 'main'))
+    runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]
     timeout-minutes: 10
     env:
       PYTHONDONTWRITEBYTECODE: "1"
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       EXPECTED_REF: ${{ github.head_ref || github.ref_name }}
     steps:
+      - name: Verify one-job VM allocation before checkout
+        shell: bash
+        env:
+          POOL_ENV: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$POOL_ENV" = self-hosted
+          systemd-detect-virt --vm --quiet
+          . /etc/os-release
+          test "$ID:$VERSION_ID" = ubuntu:24.04
+          ticket=/run/rules-ephemeral
+          test ! -L "$ticket" && test -f "$ticket" || exit 1
+          test "$(stat -c '%u:%a' "$ticket")" = 0:444
+          test "$(cat "$ticket")" = "$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$GITHUB_JOB:$EXPECTED_SHA:$(cat /proc/sys/kernel/random/boot_id)"
       - name: Bind manual dispatch to its authorized revision
         id: bind
         if: github.event_name == 'workflow_dispatch'
@@ -197,32 +218,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          # Dedicated, disposable GitHub-hosted VM. No Docker or external database.
-          test -x /usr/lib/postgresql/16/bin/postgres
-          command -v psql
-          command -v pg_isready
-          sudo systemctl start postgresql.service
-          server_version="$(sudo -u postgres psql -X -A -t -c 'SHOW server_version_num')"
-          if [[ ! "$server_version" =~ ^16[0-9]{4}$ ]]; then
-            echo 'NATIVE_POSTGRES_VERSION_MISMATCH' >&2
-            exit 1
-          fi
-          present="$(sudo -u postgres psql -X -A -t -c "SELECT COUNT(*) FROM pg_database WHERE datname = 'todo_reservation_test'")"
-          if [[ "$present" != '1' ]]; then
-            sudo -u postgres createdb --owner=postgres todo_reservation_test
-          fi
-          sudo -u postgres psql -X -v ON_ERROR_STOP=1 -c "ALTER ROLE postgres WITH PASSWORD 'disposable-ci-only'"
-          pg_isready -h 127.0.0.1 -p 5432 -U postgres -d todo_reservation_test -t 5
-          identity="$(PGPASSWORD='disposable-ci-only' psql -X -h 127.0.0.1 -p 5432 -U postgres -d todo_reservation_test -A -t -c 'SELECT current_database() || chr(58) || current_user')"
-          if [[ "$identity" != 'todo_reservation_test:postgres' ]]; then
-            echo 'NATIVE_POSTGRES_IDENTITY_MISMATCH' >&2
-            exit 1
-          fi
+          bin=/usr/lib/postgresql/16/bin
+          test "$(id -u)" != 0
+          unset PGHOST PGPORT PGSERVICE PGSERVICEFILE PGUSER PGDATABASE
+          root="$(mktemp -d "$RUNNER_TEMP/pg16.XXXXXXXX")"
+          echo "RULES_PG_ROOT=$root" >> "$GITHUB_ENV"
+          umask 077
+          openssl rand -hex 32 > "$root/pw"
+          printf '127.0.0.1:5432:todo_reservation_test:postgres:%s\n' "$(cat "$root/pw")" > "$root/pgpass"
+          echo "PGPASSFILE=$root/pgpass" >> "$GITHUB_ENV"
+          "$bin/initdb" -D "$root/data" -U postgres --auth-local=trust --auth-host=scram-sha-256 --pwfile="$root/pw"
+          "$bin/pg_ctl" -D "$root/data" -l "$root/log" -o "-k $root -c listen_addresses=127.0.0.1 -p 5432" -w start
+          export PGPASSFILE="$root/pgpass"
+          export PGHOST="$root" PGUSER=postgres PGPORT=5432
+          server_version="$("$bin/psql" -XAt -d postgres -c 'SHOW server_version_num')"
+          [[ "$server_version" =~ ^16[0-9]{4}$ ]] || { echo NATIVE_POSTGRES_VERSION_MISMATCH; exit 1; }
+          "$bin/createdb" --owner=postgres todo_reservation_test
+          identity="$("$bin/psql" -h 127.0.0.1 -XAt -d todo_reservation_test -c "SELECT current_database() || chr(58) || current_user")"
+          test "$identity" = todo_reservation_test:postgres || { echo NATIVE_POSTGRES_IDENTITY_MISMATCH; exit 1; }
       - name: Run shared triage reservation E2E with real PostgreSQL
         env:
-          TRIAGE_TEST_DSN: host=127.0.0.1 port=5432 dbname=todo_reservation_test user=postgres password=disposable-ci-only connect_timeout=5
+          TRIAGE_TEST_DSN: host=127.0.0.1 port=5432 dbname=todo_reservation_test user=postgres connect_timeout=5
           TRIAGE_GATEWAY_POLICY_PROFILE: posix
         run: python scripts/triage_reservation_e2e.py
+      - name: Stop private PostgreSQL cluster
+        if: always() && env.RULES_PG_ROOT != ''
+        run: /usr/lib/postgresql/16/bin/pg_ctl -D "$RULES_PG_ROOT/data" -m fast -w stop
       - name: Preserve triage reservation evidence
         if: always()
         uses: actions/upload-artifact@v7
@@ -234,11 +255,32 @@ jobs:
 
   gateway-windows-policy:
     name: Command Gateway Windows policy compatibility
-    runs-on: windows-latest
+    if: >-
+      github.actor == github.repository_owner &&
+      github.triggering_actor == github.repository_owner &&
+      (github.event_name != 'pull_request' ||
+        (github.event.pull_request.head.repo.full_name == github.repository &&
+         github.event.pull_request.user.login == github.repository_owner &&
+         github.event.pull_request.base.ref == 'main'))
+    needs: validate
+    runs-on: [self-hosted, Windows, X64, rules-windows-ephemeral]
     timeout-minutes: 10
     env:
       PYTHONDONTWRITEBYTECODE: "1"
     steps:
+      - name: Verify disposable Windows allocation before checkout
+        shell: pwsh
+        env:
+          POOL_ENV: ${{ runner.environment }}
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ticket = Get-Item -LiteralPath 'C:\ProgramData\RulesPool\allocation.txt'
+          $owner = (Get-Acl $ticket.FullName).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
+          if ($env:POOL_ENV -ne 'self-hosted' -or $owner -ne 'S-1-5-18' -or $ticket.LinkType) { throw 'Untrusted allocation' }
+          $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().Ticks
+          $expected = @($env:GITHUB_REPOSITORY,$env:GITHUB_RUN_ID,$env:GITHUB_RUN_ATTEMPT,$env:GITHUB_JOB,$env:EXPECTED_SHA,$boot) -join ':'
+          if ((Get-Content -Raw $ticket.FullName).Trim() -cne $expected) { throw 'Allocation mismatch' }
       - name: Checkout exact revision without credentials
         uses: actions/checkout@v4
         with:
@@ -303,7 +345,7 @@ jobs:
         )
       )
     needs: validate
-    runs-on: ubuntu-24.04
+    runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]
     timeout-minutes: 30
     env:
       EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -320,6 +362,20 @@ jobs:
       PR_DRAFT: ${{ github.event.pull_request.draft && 'true' || 'false' }}
       MANUAL_PR_VERIFIED: ${{ needs.validate.outputs.manual_pr_verified || 'false' }}
     steps:
+      - name: Verify one-job VM allocation before checkout
+        shell: bash
+        env:
+          POOL_ENV: ${{ runner.environment }}
+        run: |
+          set -euo pipefail
+          test "$POOL_ENV" = self-hosted
+          systemd-detect-virt --vm --quiet
+          . /etc/os-release
+          test "$ID:$VERSION_ID" = ubuntu:24.04
+          ticket=/run/rules-ephemeral
+          test ! -L "$ticket" && test -f "$ticket" || exit 1
+          test "$(stat -c '%u:%a' "$ticket")" = 0:444
+          test "$(cat "$ticket")" = "$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$GITHUB_JOB:$EXPECTED_SHA:$(cat /proc/sys/kernel/random/boot_id)"
       - name: Checkout exact revision without credentials
         uses: actions/checkout@v4
         with:
@@ -335,6 +391,7 @@ jobs:
             HOME=/root \
             LANG=C.UTF-8 \
             DEBIAN_FRONTEND=noninteractive \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
             GITHUB_ACTIONS="$GITHUB_ACTIONS" \
             GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
             GITHUB_EVENT_NAME="$EVENT_NAME" \
@@ -372,6 +429,7 @@ jobs:
             HOME=/root \
             LANG=C.UTF-8 \
             DEBIAN_FRONTEND=noninteractive \
+            GITHUB_RUN_ID="$GITHUB_RUN_ID" GITHUB_RUN_ATTEMPT="$GITHUB_RUN_ATTEMPT" \
             GITHUB_ACTIONS="$GITHUB_ACTIONS" \
             GITHUB_REPOSITORY="$GITHUB_REPOSITORY" \
             GITHUB_EVENT_NAME="$EVENT_NAME" \

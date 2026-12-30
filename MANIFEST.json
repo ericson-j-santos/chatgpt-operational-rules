@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-30T18:58:51.220Z",
+  "generated_at": "2026-12-30T19:05:16.914Z",
   "files": [
     {
       "path": ".gitattributes",
@@ -54,8 +54,8 @@
     },
     {
       "path": ".github/workflows/validate-rules.yml",
-      "sha256": "1e6b4dd01f4bf3c3b1a0813a48a7ee25d8b0587b2ee51e8588bf35dedace0677",
-      "size": 21294
+      "sha256": "dc063d37535fcddbc89ef020e8b68ee69e3d9d6078b45c850ea2628d22aa80ef",
+      "size": 24793
     },
     {
       "path": ".gitignore",
@@ -694,8 +694,8 @@
     },
     {
       "path": "scripts/todo_gateway_debian_installer_isolated_e2e.py",
-      "sha256": "44ecfb52b123a7be6e8589c39118ac1f9049c429edde642f20612eb37f0ab2ba",
-      "size": 30187
+      "sha256": "0e82fee50f7940049aae2ce02bbf4395ff69558d09aa29ea74b784827f38a0a9",
+      "size": 30695
     },
     {
       "path": "scripts/todo_gateway_debian_resilience.py",
@@ -924,8 +924,8 @@
     },
     {
       "path": "tests/test_governed_branch_update_policy.py",
-      "sha256": "1ef16a945f73edf94a40a615ddc5f4f9bcc4da85b99c8c6a74d7869cacdfdb77",
-      "size": 15908
+      "sha256": "29ea7e8eed6e3b92c7e274f2dc0c107aca7967d14f14534c5b5dbab6556004ad",
+      "size": 15919
     },
     {
       "path": "tests/test_host_bootstrap.py",
@@ -964,8 +964,8 @@
     },
     {
       "path": "tests/test_native_postgres_ci_contract.py",
-      "sha256": "681e0d7355836c017d29a13acb4eb4054d2d00f4ef31fc037c1d779ea5bfa2b8",
-      "size": 2582
+      "sha256": "35340d0402c1e11d8f0f175be55661fc3b85d79bef95dfa6a742d5e904ad5141",
+      "size": 3057
     },
     {
       "path": "tests/test_noteri_gateway_legacy_v1_rebaseline.py",
@@ -1164,8 +1164,8 @@
     },
     {
       "path": "tests/test_todo_gateway_debian_installer_isolated_e2e.py",
-      "sha256": "ea01de671a6d5676f5f5fa2bde63415aefe5d3a30271b08fa48ee897f011f8f1",
-      "size": 25813
+      "sha256": "56bd2ff412ddd47d6f26e18e8f8f29a660cc07e288de1b46a96588741e6ff2b7",
+      "size": 25848
     },
     {
       "path": "tests/test_todo_gateway_debian_systemd.py",

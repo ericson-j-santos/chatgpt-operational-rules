@@ -8,20 +8,24 @@ STEP = 'Start and verify native PostgreSQL 16 without containers'
 
 def verify(src: str) -> bool:
     required = (
-        'runs-on: ubuntu-24.04',
+        'runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]',
         'name: '+STEP,
-        'sudo systemctl start postgresql.service',
-        '/usr/lib/postgresql/16/bin/postgres',
+        '--auth-host=scram-sha-256',
+        '/usr/lib/postgresql/16/bin',
         'SHOW server_version_num',
-        "sudo -u postgres createdb --owner=postgres todo_reservation_test",
+        "--owner=postgres todo_reservation_test",
         'NATIVE_POSTGRES_VERSION_MISMATCH',
         'NATIVE_POSTGRES_IDENTITY_MISMATCH',
-        "PGPASSWORD='disposable-ci-only' psql -X -h 127.0.0.1",
+        "listen_addresses=127.0.0.1",
         'Run shared triage reservation E2E with real PostgreSQL',
         'TRIAGE_TEST_DSN: host=127.0.0.1 port=5432 dbname=todo_reservation_test',
         'python scripts/triage_reservation_e2e.py',
         'python -m unittest -v tests/test_feature_pr_admission.py tests/test_native_postgres_ci_contract.py',
     )
+    if src.count('runs-on: [self-hosted,') != 3 or src.count('before checkout') != 3:
+        return False
+    if any(x in src for x in ('ALTER ROLE', 'systemctl start postgresql', 'runs-on: ubuntu-', 'runs-on: windows-')):
+        return False
     if any(v not in src for v in required):
         return False
     if src.count('name: '+STEP)!=1:
@@ -48,3 +52,7 @@ class NativePostgresCiContracts(unittest.TestCase):
         self.assertFalse(verify(self.text.replace('NATIVE_POSTGRES_VERSION_MISMATCH', 'WRONG_VERSION_ACCEPTED')))
     def test_must_verify_service_before_triage(self):
         self.assertFalse(verify(self.text.replace('name: Start and verify native PostgreSQL 16 without containers','name: Native PostgreSQL omitted')))
+
+    def test_hosted_or_shared_db_is_blocked(self):
+        self.assertFalse(verify(self.text.replace('runs-on: [self-hosted, Windows, X64, rules-windows-ephemeral]', 'runs-on: windows-latest')))
+        self.assertFalse(verify(self.text + '\nALTER ROLE postgres'))

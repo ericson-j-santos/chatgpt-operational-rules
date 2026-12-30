@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Homologate the canonical Debian installer on a disposable GitHub-hosted VM."""
+"""Homologate the canonical Debian installer on a disposable self-hosted VM."""
 from __future__ import annotations
 
 import argparse
@@ -108,8 +108,8 @@ def validate_execution_context(
 ) -> None:
     if env.get("GITHUB_ACTIONS") != "true":
         raise HomologationError("github_actions_required")
-    if env.get("TODO22_RUNNER_ENVIRONMENT") != "github-hosted":
-        raise HomologationError("github_hosted_runner_required")
+    if env.get("TODO22_RUNNER_ENVIRONMENT") != "self-hosted":
+        raise HomologationError("self_hosted_runner_required")
     if env.get("GITHUB_REPOSITORY") != REPOSITORY:
         raise HomologationError("repository_mismatch")
     if env.get("TODO22_ACTOR") != OWNER:
@@ -201,6 +201,13 @@ def preflight(repo_root: Path, expected_sha: str, env: dict[str, str]) -> None:
         in_container=in_container,
         collisions=detect_collisions(),
     )
+    ticket = Path("/run/rules-ephemeral")
+    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+    binding = ":".join((REPOSITORY, env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"],
+                        "debian-installer-isolated", expected_sha, boot))
+    if (ticket.is_symlink() or not ticket.is_file() or ticket.stat().st_uid != 0
+            or ticket.stat().st_mode & 0o777 != 0o444 or ticket.read_text().strip() != binding):
+        raise HomologationError("disposable_vm_binding_required")
     if not repo_root.is_dir() or not (repo_root / INSTALLER).is_file():
         raise HomologationError("repository_checkout_missing")
     head = _git(repo_root, "rev-parse", "HEAD").stdout.strip()
@@ -669,7 +676,7 @@ def homologate(
         "head_sha": expected_sha,
         "ref": env.get("TODO22_SOURCE_REF", ""),
         "correlation_id": correlation_id,
-        "environment": "github-hosted-ubuntu-24.04-disposable",
+        "environment": "self-hosted-ubuntu-24.04-disposable",
         "pilot_runtime_mutated": False,
         "ready": False,
     }
