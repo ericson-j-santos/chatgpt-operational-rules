@@ -1936,6 +1936,127 @@ def install_bundle(
         raise
 
 
+def selected_runtime(root: Path, *, _trial=False) -> Path:
+    """Resolve once per session. Existing sessions keep their original root."""
+    pointer = root / "active.version"
+    pending = root / "pending.version"
+    if not _trial and (pending.exists() or pending.is_symlink()):
+        pointer = pending
+    if pointer.is_symlink() or pointer.resolve() != root.resolve() / pointer.name:
+        raise HostBootstrapError("seletor redirecionado")
+    try:
+        key = pointer.read_bytes().decode("ascii")
+    except FileNotFoundError:
+        if pointer == pending:
+            raise HostBootstrapError("troca em curso, repetir leitura")
+        return root
+    if pointer == pending and key == "legacy":
+        return root
+    if not re.fullmatch("[0-9a-f]{40}", key):
+        raise HostBootstrapError("seletor inválido")
+    slot = root.resolve() / "versions" / key
+    if slot.resolve() != slot or not slot.is_dir():
+        raise HostBootstrapError("versão ausente ou redirecionada")
+    return slot
+
+
+def install_versioned(bundle, root, work, commit, *, probe):
+    """Caller holds host update lease and supplies the governed health check."""
+    key = validate_commit(commit).lower()
+    root = root.resolve(strict=True)
+    pointer = root / "active.version"
+    lock = root / ".switch.lock"
+    pending = root / "pending.version"
+    with lock.open("a+b") as guard:
+        guard.seek(0)
+        if os.name == "nt":
+            import msvcrt
+            msvcrt.locking(guard.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(guard, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        previous = selected_runtime(root)
+        old = None if previous == root else previous.name.encode("ascii")
+        def publish(value, target):
+            temp = root / (".selector-" + uuid.uuid4().hex)
+            with temp.open("xb") as stream:
+                stream.write(value)
+                stream.flush()
+                os.fsync(stream.fileno())
+            try:
+                os.replace(temp, target)
+            finally:
+                temp.unlink(missing_ok=True)
+
+        def recover():
+            if old is None:
+                pointer.unlink(missing_ok=True)
+            else:
+                publish(old, pointer)
+            if selected_runtime(root, _trial=True) != previous or probe(previous) is not True:
+                raise HostBootstrapError("reversão não confirmada")
+            pending.unlink()
+
+        if pending.exists():
+            recover()
+        _, index = verify_bundle(bundle)
+        slot = root / "versions" / key
+        if slot.resolve() != slot or slot.is_symlink():
+            raise HostBootstrapError("versão redirecionada")
+
+        receipt = slot / "install-receipt.json"
+
+        def check():
+            if receipt.resolve() != receipt or not receipt.is_file():
+                raise HostBootstrapError("recibo obrigatório ausente")
+            raw = receipt.read_bytes()
+            record = json.loads(raw)
+            if (record.get("result") != "HOST_BOOTSTRAP_RUNTIME_INSTALLED"
+                    or record.get("source_commit") != key
+                    or record.get("install_root") != str(slot)
+                    or record.get("host") != socket.gethostname()
+                    or set(record.get("files", {})) != set(RUNTIME_MAP.values())):
+                raise HostBootstrapError("recibo inválido")
+            for src, dst in RUNTIME_MAP.items():
+                path = _managed_target(slot, dst)
+                if path.resolve() != path or not path.is_file():
+                    raise HostBootstrapError("arquivo de versão inválido")
+                verify_payload(src, path.read_bytes(), index[src])
+                verify_payload(src, path.read_bytes(), record["files"][dst])
+                if _windows_metadata_required():
+                    baseline = _windows_persisted_file_state(previous / dst)
+                    if not _windows_persisted_state_equivalent(
+                        baseline, _windows_persisted_file_state(path)
+                    ):
+                        raise HostBootstrapError("metadados da versão divergentes")
+            if probe(slot) is not True or receipt.read_bytes() != raw:
+                raise HostBootstrapError("controle indisponível")
+
+        if not slot.exists():
+            slot.mkdir(parents=True)
+            install_bundle(bundle, slot, work, key)
+        check()
+        if previous == slot:
+            return slot
+
+        if selected_runtime(root) != previous:
+            raise HostBootstrapError("seleção concorrente")
+        publish(old or b"legacy", pending)
+        try:
+            publish(key.encode("ascii"), pointer)
+            if selected_runtime(root, _trial=True) != slot:
+                raise HostBootstrapError("ativação divergente")
+            check()
+        except BaseException:
+            if selected_runtime(root, _trial=True) == previous:
+                pending.unlink()
+            else:
+                recover()
+            raise
+        pending.unlink()
+        return selected_runtime(root)
+
+
 def default_install_root() -> Path:
     local = os.environ.get("LOCALAPPDATA")
     if not local:

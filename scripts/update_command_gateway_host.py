@@ -794,6 +794,30 @@ def readback_existing_legacy_v2_stage(
         raise bootstrap.HostBootstrapError("mais de um stage legado confirmado")
     return verified[0] if verified else None
 
+def switch_checked(bundle, root, work, commit, repo):
+    import subprocess
+    def probe(slot):
+        policy = slot / "config/policy.json"
+        child = subprocess.run(
+            [sys.executable, "-I", "-B", str(slot/"bin/session_launcher.py"),
+             "--diagnose", "--policy", str(policy), "--repo", str(repo)],
+            capture_output=True, timeout=45, check=True)
+        data = json.loads(child.stdout)
+        modules = {m["name"]:m["sha256"] for m in data["modules"]}
+        return (data["result"] == "DIAGNOSTIC_OK"
+                and data["execution_authorized"] is False
+                and data["policy"]["sha256"] == sha256_file(policy)
+                and all(modules.get(name) == sha256_file(slot/"bin"/(name+".py"))
+                        for name in ("session_launcher", "command_gateway",
+                                     "session_bootstrap", "session_preflight",
+                                     "runner_version_preflight")))
+    slot = bootstrap.install_versioned(bundle, root, work, commit, probe=probe)
+    if slot.name != commit or slot != bootstrap.selected_runtime(root):
+        raise bootstrap.HostBootstrapError("versão não relida")
+    return {"result":"HOST_SLOT_DIAGNOSTIC_OK", "source_commit":commit,
+            "install_root":str(slot), "receipt_sha256":sha256_file(slot/"install-receipt.json")}
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Atualização governada do runtime Command Gateway")
     parser.add_argument("--commit", required=True, help="SHA completo aprovado do repositório canônico")
@@ -805,6 +829,7 @@ def main() -> int:
     parser.add_argument("--expected-legacy-receipt-sha256")
     parser.add_argument("--expected-legacy-manifest-sha256")
     parser.add_argument("--noteri-wsl-inventory-profile", action="store_true")
+    parser.add_argument("--versioned", action="store_true")
     ns = parser.parse_args()
 
     install_root = ns.install_root or bootstrap.default_install_root()
@@ -853,6 +878,8 @@ def main() -> int:
 
         phase = "acquire_update_lock"
         update_lock = acquire_update_lock(install_root)
+        if ns.versioned and (legacy_requested or journal_path.exists()):
+            raise bootstrap.HostBootstrapError("reconciliação anterior obrigatória")
         phase = "recover_transaction_journal"
         journal = _read_transaction_journal(journal_path)
         if journal is not None:
@@ -912,6 +939,8 @@ def main() -> int:
                     backup_dir = Path(str(previous_backup))
                     reconciliation = reconcile_runtime(install_root, backup_dir)
                     if not reconciliation["previous_state"]:
+                        if ns.versioned:
+                            raise bootstrap.HostBootstrapError("estado anterior divergente")
                         rollback_attempted = True
                         try:
                             restore_backup(install_root, backup_dir)
@@ -953,7 +982,7 @@ def main() -> int:
             bootstrap.download_bundle(commit, bundle)
 
             if (
-                not journal_recovered
+                not ns.versioned and not journal_recovered
                 and previous_receipt
                 and previous_receipt.get("result") in SUCCESS_RESULTS
                 and previous_receipt.get("source_commit") == commit
@@ -1078,6 +1107,13 @@ def main() -> int:
                     "managed_runtime_changed": False,
                 }, sort_keys=True))
                 return 0
+            if ns.versioned:
+                phase = "versioned_diagnostic"
+                git, _ = bootstrap.resolve_git(install_root)
+                repo, _ = bootstrap.prepare_validation_repo(ns.work_root, commit, git_executable=git)
+                result = switch_checked(bundle, install_root, ns.work_root, commit, repo)
+                print(json.dumps(result, sort_keys=True))
+                return 0
             phase = "replaceability_preflight"
             preflight_runtime_replaceability(install_root, backup_dir)
             reconciliation = reconcile_runtime(install_root, backup_dir)
@@ -1184,6 +1220,9 @@ def main() -> int:
                 if legacy_readback is not None else None
             ),
         }
+        if ns.versioned:
+            print(json.dumps(blocked, ensure_ascii=True), file=sys.stderr)
+            return EXIT_HOST_UPDATE
         if ns.noteri_legacy_v1_stage_only:
             # Stage-only is never allowed to overwrite the historical receipt,
             # even if an error happens after the new snapshot is created.
