@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-30T19:07:04.474Z",
+  "generated_at": "2026-12-30T19:09:42.234Z",
   "files": [
     {
       "path": ".gitattributes",
@@ -54,8 +54,8 @@
     },
     {
       "path": ".github/workflows/validate-rules.yml",
-      "sha256": "dc063d37535fcddbc89ef020e8b68ee69e3d9d6078b45c850ea2628d22aa80ef",
-      "size": 24793
+      "sha256": "d6541af403517f73f9a462b48443ba950cdd844b8e3b24e23a9f8a798463933e",
+      "size": 27120
     },
     {
       "path": ".gitignore",
@@ -964,8 +964,8 @@
     },
     {
       "path": "tests/test_native_postgres_ci_contract.py",
-      "sha256": "748f8e09eb5301e7d428f0e25d8b9e08838107e48b7fed13a29bb8fbe869c3af",
-      "size": 3295
+      "sha256": "1666b844d2a259f92786c94cd59a52aafdddfb30c3cb68818a526c73de700f1b",
+      "size": 4150
     },
     {
       "path": "tests/test_noteri_gateway_legacy_v1_rebaseline.py",
@@ -1164,8 +1164,8 @@
     },
     {
       "path": "tests/test_todo_gateway_debian_installer_isolated_e2e.py",
-      "sha256": "a8194015b95642fa83fb1c69a73357bc10b44441ce4b962b7efbb3efb4af8719",
-      "size": 27212
+      "sha256": "bfeabdaeafd60ee857d2f1f38cf85798c6a73693e2991df308ac0913e31fdfe2",
+      "size": 27955
     },
     {
       "path": "tests/test_todo_gateway_debian_systemd.py",

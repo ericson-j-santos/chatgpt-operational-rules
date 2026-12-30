@@ -26,7 +26,7 @@ def verify(src: str) -> bool:
         return False
     if src.count('$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$GITHUB_JOB:$EXPECTED_SHA:') != 2:
         return False
-    if src.count('runs-on: [self-hosted,') != 3 or src.count('before checkout') != 3:
+    if src.count('runs-on: [self-hosted,') != 4 or src.count('before checkout') != 3:
         return False
     if any(x in src for x in ('ALTER ROLE', 'systemctl start postgresql', 'runs-on: ubuntu-', 'runs-on: windows-')):
         return False
@@ -60,3 +60,17 @@ class NativePostgresCiContracts(unittest.TestCase):
     def test_hosted_or_shared_db_is_blocked(self):
         self.assertFalse(verify(self.text.replace('runs-on: [self-hosted, Windows, X64, rules-windows-ephemeral]', 'runs-on: windows-latest')))
         self.assertFalse(verify(self.text + '\nALTER ROLE postgres'))
+
+    def test_missing_execution_fails_closed(self):
+        block = self.text.split('  reject-incomplete:\n')[1].split('  debian-installer-isolated:\n')[0]
+        for job in ('validate', 'gateway-windows-policy', 'debian-installer-isolated'):
+            self.assertIn(f"needs.{job}.result != 'success'", block)
+        for requirement in ('always()', 'permissions: {}', 'exit 1'):
+            self.assertIn(requirement, block)
+        self.assertNotIn('uses:', block)
+
+    def test_windows_checks_precede_checkout(self):
+        block = self.text.split('  gateway-windows-policy:\n')[1].split('uses: actions/checkout')[0]
+        for requirement in ('Test-Allocation', 'ReparsePoint', 'GetAccessRules', 'GetOwner',
+                            'GITHUB_RUN_ATTEMPT', 'LastBootUpTime', 'Allocation mismatch'):
+            self.assertIn(requirement, block)

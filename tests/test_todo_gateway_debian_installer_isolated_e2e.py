@@ -705,3 +705,18 @@ def test_allocation_is_bound_to_one_job_attempt_and_boot():
     ticket.is_file.return_value = False
     with pytest.raises(HomologationError, match="disposable_vm_binding_required"):
         verify(ticket, sha, env, "boot-a")
+
+@pytest.mark.parametrize("uid,mode,symlink", [
+    (1000, 0o100444, False), (0, 0o100644, False), (0, 0o100444, True),
+])
+def test_reject_untrusted_allocation_metadata(uid, mode, symlink):
+    ticket = MagicMock(spec=Path)
+    ticket.is_file.return_value = True
+    ticket.is_symlink.return_value = symlink
+    ticket.stat.return_value.st_uid = uid
+    ticket.stat.return_value.st_mode = mode
+    sha = "a" * 40
+    env = {"GITHUB_RUN_ID": "987", "GITHUB_RUN_ATTEMPT": "1"}
+    ticket.read_text.return_value = f"{isolated_harness.REPOSITORY}:987:1:debian-installer-isolated:{sha}:boot-a"
+    with pytest.raises(HomologationError, match="disposable_vm_binding_required"):
+        isolated_harness.verify_allocation(ticket, sha, env, "boot-a")

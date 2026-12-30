@@ -275,12 +275,38 @@ jobs:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           $ErrorActionPreference = 'Stop'
-          $ticket = Get-Item -LiteralPath 'C:\ProgramData\RulesPool\allocation.txt'
-          $owner = (Get-Acl $ticket.FullName).GetOwner([System.Security.Principal.SecurityIdentifier]).Value
-          if ($env:POOL_ENV -ne 'self-hosted' -or $owner -ne 'S-1-5-18' -or $ticket.LinkType) { throw 'Untrusted allocation' }
+          function Test-Allocation {
+            param([string]$OwnerId, [bool]$Reparse, [bool]$Writable, [string]$Actual, [string]$Expected)
+            return ($OwnerId -ceq 'S-1-5-18' -and !$Reparse -and !$Writable -and
+                    $Expected.Length -gt 0 -and $Actual -ceq $Expected)
+          }
+          $system = 'S-1-5-18'
+          if (!(Test-Allocation $system $false $false 'valid' 'valid')) { throw 'Valid ticket rejected' }
+          if ((Test-Allocation 'S-1-5-32-545' $false $false 'valid' 'valid') -or
+              (Test-Allocation $system $true $false 'valid' 'valid') -or
+              (Test-Allocation $system $false $true 'valid' 'valid') -or
+              (Test-Allocation $system $false $false 'old' 'valid') -or
+              (Test-Allocation $system $false $false '' 'valid')) { throw 'Invalid ticket accepted' }
+          if ($env:POOL_ENV -ne 'self-hosted') { throw 'Unexpected runner' }
+          $folder = Get-Item -LiteralPath 'C:\ProgramData\RulesPool' -Force
+          $ticket = Get-Item -LiteralPath 'C:\ProgramData\RulesPool\allocation.txt' -Force
+          $mask = [System.Security.AccessControl.FileSystemRights]'Write,Delete,DeleteSubdirectoriesAndFiles,ChangePermissions,TakeOwnership'
+          $sid = [System.Security.Principal.SecurityIdentifier]
+          foreach ($entry in @($folder,$ticket)) {
+            $acl = Get-Acl -LiteralPath $entry.FullName
+            $link = [bool]($entry.Attributes -band [IO.FileAttributes]::ReparsePoint)
+            $writers = @($acl.GetAccessRules($true,$true,$sid) | Where-Object {
+              $_.AccessControlType -eq 'Allow' -and ($_.FileSystemRights -band $mask) -and
+              $_.IdentityReference.Value -notin @($system,'S-1-5-32-544')
+            })
+            if (!(Test-Allocation ($acl.GetOwner($sid).Value) $link ($writers.Count -gt 0) 'acl' 'acl')) {
+              throw 'Untrusted allocation permissions'
+            }
+          }
           $boot = (Get-CimInstance Win32_OperatingSystem).LastBootUpTime.ToUniversalTime().Ticks
           $expected = @($env:GITHUB_REPOSITORY,$env:GITHUB_RUN_ID,$env:GITHUB_RUN_ATTEMPT,$env:GITHUB_JOB,$env:EXPECTED_SHA,$boot) -join ':'
-          if ((Get-Content -Raw $ticket.FullName).Trim() -cne $expected) { throw 'Allocation mismatch' }
+          $actual = (Get-Content -Raw -LiteralPath $ticket.FullName).Trim()
+          if (!(Test-Allocation $system $false $false $actual $expected)) { throw 'Allocation mismatch' }
       - name: Checkout exact revision without credentials
         uses: actions/checkout@v4
         with:
@@ -318,6 +344,23 @@ jobs:
         run: python -m unittest -v tests/test_noteri_state_dir_inventory.py
       - name: Validate transactional Command Gateway runtime update on Windows
         run: python -m unittest -v tests/test_update_command_gateway_host.py tests/test_recover_noteri_gateway_journal.py
+
+  reject-incomplete:
+    name: Reject skipped or unsuccessful validation
+    needs: [validate, gateway-windows-policy, debian-installer-isolated]
+    if: >-
+      always() && (needs.validate.result != 'success' ||
+      needs.gateway-windows-policy.result != 'success' ||
+      needs.debian-installer-isolated.result != 'success')
+    permissions: {}
+    runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]
+    timeout-minutes: 2
+    steps:
+      - name: Fail without checkout or credentials
+        shell: bash
+        run: |
+          echo "::error::All three validation jobs must complete successfully."
+          exit 1
 
   debian-installer-isolated:
     name: Debian installer isolated systemd homologation
