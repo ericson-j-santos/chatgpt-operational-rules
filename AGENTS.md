@@ -31,3 +31,12 @@ Exceção única para host novo sem Gateway instalado: usar `scripts/install_com
 Se bootstrap, gateway, política, reserva ou validação falhar, interrompa a execução e reporte o bloqueio. Não contorne o controle.
 
 Nunca registre segredos, tokens, credenciais ou dados confidenciais neste repositório.
+
+## Continuidade e reutilização
+
+- Comece pelo resultado e pela ação necessária. Priorize o produto ReqSys conforme `projects/reqsys.md`. Reaproveite a solução mais simples que preserve os controles.
+- Em código reutilizável, concentre caminhos, campos, filtros, regras e parâmetros dos testes na seção inicial ou na configuração existente. Separe a lógica dos valores e mantenha segredos no cofre. Cubra sucesso, falha e regressão.
+- Antes de escrever, confira autorização, custo adicional zero, versão e identidade estável. Reserve a chave de forma exclusiva no mecanismo existente. Após interrupção, reconcilie o destino antes de repetir e retome do último ponto confirmado. Teste concorrência, interrupção e repetição sem duplicidade.
+- Aplique `rules/progress-watchdog.md` após 300 segundos sem avanço material. Registre o bloqueio uma vez com causa, impacto, responsável e próxima ação. Evite pacotes sucessivos sem avanço no destino.
+- Separe implementação de operação. Exija releitura do efeito e validação independente na versão atual. Informe limites e pendências.
+- Ao mudar uma regra, confira os pontos de acesso afetados. Atualize a fonte e referencie-a nas instruções e automações pertinentes. Mantenha no TODO Global o estado da demanda conforme `rules/todo-global.md`. Preserve autorizações específicas para integração, publicação, produção, exclusão, privilégio e gasto.

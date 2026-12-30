@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-22T21:02:36.373425+00:00",
+  "generated_at": "2026-12-30T18:58:51.220Z",
   "files": [
     {
       "path": ".gitattributes",
@@ -64,8 +64,8 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "5bd4632befd56b85009b8f7968e511198c8f4a45f0e750b04d575ba741a509e3",
-      "size": 3496
+      "sha256": "9156841de81d1d3358129a309b16412e06fb51e7629909585cbcb8cc282dcf1e",
+      "size": 4943
     },
     {
       "path": "CHANGELOG.md",
