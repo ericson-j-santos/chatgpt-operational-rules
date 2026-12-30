@@ -3,6 +3,7 @@ run-name: Operational Rules / ${{ inputs.correlation_id || github.ref_name }}
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, converted_to_draft, ready_for_review]
   push:
     branches:
       - main
@@ -24,7 +25,12 @@ permissions:
 jobs:
   validate:
     name: Rules, Gateway, Session Bootstrap and E2E gate
+    permissions:
+      contents: read
+      pull-requests: read
+      actions: read
     outputs:
+      prior_installer: ${{ steps.prior.outputs.verified }}
       manual_pr_verified: ${{ steps.bind.outputs.manual_pr_verified }}
     if: >-
       github.actor == github.repository_owner &&
@@ -54,6 +60,39 @@ jobs:
           test ! -L "$ticket" && test -f "$ticket" || exit 1
           test "$(stat -c '%u:%a' "$ticket")" = 0:444
           test "$(cat "$ticket")" = "$GITHUB_REPOSITORY:$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$GITHUB_JOB:$EXPECTED_SHA:$(cat /proc/sys/kernel/random/boot_id)"
+      - name: Require same-revision draft installer proof for ready proposals
+        id: prior
+        if: github.event_name == 'pull_request' && github.event.pull_request.draft == false
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          api="repos/$GITHUB_REPOSITORY/actions"
+          runs="$(gh api "$api/workflows/validate-rules.yml/runs?event=pull_request&status=success&head_sha=$EXPECTED_SHA&per_page=100")"
+          candidates="$(jq -r --arg sha "$EXPECTED_SHA" --arg base "$BASE_SHA" --arg owner "$GITHUB_REPOSITORY_OWNER" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" '
+            .workflow_runs[] | select(.head_sha == $sha and .head_repository.full_name == $repo and
+              .actor.login == $owner and .triggering_actor.login == $owner and
+              any(.pull_requests[]; .number == $pr and .head.sha == $sha and .base.sha == $base)) |
+              [.id,.run_attempt] | @tsv' <<< "$runs")"
+          while read -r run attempt; do
+            [[ "$run" =~ ^[0-9]+$ && "$attempt" =~ ^[0-9]+$ ]] || continue
+            jobs="$(gh api "$api/runs/$run/attempts/$attempt/jobs?per_page=100")"
+            if jq -e --arg sha "$EXPECTED_SHA" '
+              [.jobs[] | select(.name == "Debian installer isolated systemd homologation" and
+                .head_sha == $sha and .conclusion == "success" and
+                (.labels | index("rules-ubuntu24-ephemeral")) and
+                any(.steps[]; .name == "Install, replay and inject readiness failure" and .conclusion == "success") and
+                any(.steps[]; .name == "Preserve isolated installer evidence" and .conclusion == "success"))] | length == 1' <<< "$jobs"; then
+              echo "Draft installer verified for $EXPECTED_SHA in $run/$attempt"
+              echo "verified=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+          done <<< "$candidates"
+          echo "::error::Return to draft for installer validation on this exact head and base."
+          exit 1
       - name: Bind manual dispatch to its authorized revision
         id: bind
         if: github.event_name == 'workflow_dispatch'
@@ -351,7 +390,9 @@ jobs:
     if: >-
       always() && (needs.validate.result != 'success' ||
       needs.gateway-windows-policy.result != 'success' ||
-      needs.debian-installer-isolated.result != 'success')
+      (needs.debian-installer-isolated.result != 'success' &&
+       !(github.event_name == 'pull_request' && github.event.pull_request.draft == false &&
+         needs.debian-installer-isolated.result == 'skipped' && needs.validate.outputs.prior_installer == 'true')))
     permissions: {}
     runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]
     timeout-minutes: 2
