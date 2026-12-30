@@ -22,6 +22,10 @@ def verify(src: str) -> bool:
         'python scripts/triage_reservation_e2e.py',
         'python -m unittest -v tests/test_feature_pr_admission.py tests/test_native_postgres_ci_contract.py',
     )
+    if src.count('ticket=/run/rules-ephemeral') != 2 or src.count('systemd-detect-virt --vm --quiet') != 2:
+        return False
+    if src.count('$GITHUB_RUN_ID:$GITHUB_RUN_ATTEMPT:$GITHUB_JOB:$EXPECTED_SHA:') != 2:
+        return False
     if src.count('runs-on: [self-hosted,') != 3 or src.count('before checkout') != 3:
         return False
     if any(x in src for x in ('ALTER ROLE', 'systemctl start postgresql', 'runs-on: ubuntu-', 'runs-on: windows-')):

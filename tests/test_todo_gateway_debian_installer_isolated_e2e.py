@@ -678,3 +678,30 @@ def test_failed_initial_process_persists_false_receipt_without_raw_output(
     assert secret not in receipt_text
     assert secret not in capsys.readouterr().out
     assert list(tmp_path.glob("todo22-installer-audit-*")) == []
+
+
+
+def test_allocation_is_bound_to_one_job_attempt_and_boot():
+    ticket = MagicMock(spec=Path)
+    ticket.is_file.return_value = True
+    ticket.is_symlink.return_value = False
+    ticket.stat.return_value.st_uid = 0
+    ticket.stat.return_value.st_mode = 0o100444
+    env = {"GITHUB_RUN_ID": "987", "GITHUB_RUN_ATTEMPT": "1"}
+    sha = "a" * 40
+    payload = f"{isolated_harness.REPOSITORY}:987:1:debian-installer-isolated:{sha}:boot-a"
+    ticket.read_text.return_value = payload
+    verify = isolated_harness.verify_allocation
+    verify(ticket, sha, env, "boot-a")
+    for key, value in (("GITHUB_RUN_ID", "988"), ("GITHUB_RUN_ATTEMPT", "2")):
+        with pytest.raises(HomologationError, match="disposable_vm_binding_required"):
+            verify(ticket, sha, {**env, key: value}, "boot-a")
+    for invalid in ("", payload.replace("boot-a", "boot-b"), payload.replace(sha, "b" * 40),
+                    payload.replace("debian-installer-isolated", "validate")):
+        ticket.read_text.return_value = invalid
+        with pytest.raises(HomologationError, match="disposable_vm_binding_required"):
+            verify(ticket, sha, env, "boot-a")
+    ticket.read_text.return_value = payload
+    ticket.is_file.return_value = False
+    with pytest.raises(HomologationError, match="disposable_vm_binding_required"):
+        verify(ticket, sha, env, "boot-a")

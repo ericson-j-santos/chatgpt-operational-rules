@@ -186,6 +186,17 @@ def detect_collisions() -> list[str]:
     return sorted(set(collisions))
 
 
+def verify_allocation(ticket: Path, expected_sha: str, env: dict[str, str], boot: str) -> None:
+    run = env.get("GITHUB_RUN_ID", "")
+    attempt = env.get("GITHUB_RUN_ATTEMPT", "")
+    if not (run.isdecimal() and attempt.isdecimal() and boot and SHA_RE.fullmatch(expected_sha)):
+        raise HomologationError("disposable_vm_binding_required")
+    binding = ":".join((REPOSITORY, run, attempt, "debian-installer-isolated", expected_sha, boot))
+    if (ticket.is_symlink() or not ticket.is_file() or ticket.stat().st_uid != 0
+            or ticket.stat().st_mode & 0o777 != 0o444 or ticket.read_text().strip() != binding):
+        raise HomologationError("disposable_vm_binding_required")
+
+
 def preflight(repo_root: Path, expected_sha: str, env: dict[str, str]) -> None:
     if not SHA_RE.fullmatch(expected_sha):
         raise HomologationError("expected_sha_invalid")
@@ -201,13 +212,8 @@ def preflight(repo_root: Path, expected_sha: str, env: dict[str, str]) -> None:
         in_container=in_container,
         collisions=detect_collisions(),
     )
-    ticket = Path("/run/rules-ephemeral")
-    boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
-    binding = ":".join((REPOSITORY, env["GITHUB_RUN_ID"], env["GITHUB_RUN_ATTEMPT"],
-                        "debian-installer-isolated", expected_sha, boot))
-    if (ticket.is_symlink() or not ticket.is_file() or ticket.stat().st_uid != 0
-            or ticket.stat().st_mode & 0o777 != 0o444 or ticket.read_text().strip() != binding):
-        raise HomologationError("disposable_vm_binding_required")
+    verify_allocation(Path("/run/rules-ephemeral"), expected_sha, env,
+                      Path("/proc/sys/kernel/random/boot_id").read_text().strip())
     if not repo_root.is_dir() or not (repo_root / INSTALLER).is_file():
         raise HomologationError("repository_checkout_missing")
     head = _git(repo_root, "rev-parse", "HEAD").stdout.strip()
