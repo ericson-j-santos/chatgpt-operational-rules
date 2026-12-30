@@ -1,6 +1,6 @@
 {
   "version": "1.6.21",
-  "generated_at": "2026-12-30T19:10:34.439Z",
+  "generated_at": "2026-12-30T19:11:31.841Z",
   "files": [
     {
       "path": ".gitattributes",
@@ -54,8 +54,8 @@
     },
     {
       "path": ".github/workflows/validate-rules.yml",
-      "sha256": "94e427929080df94bca0e9475f376919fa804e53e4e7a07befde2bad677f3e95",
-      "size": 29735
+      "sha256": "ab364a9e60c7b352ea13cf8961c84aba03bfb14a3a16092d71142fc9fb89dc77",
+      "size": 31626
     },
     {
       "path": ".gitignore",
@@ -964,8 +964,8 @@
     },
     {
       "path": "tests/test_native_postgres_ci_contract.py",
-      "sha256": "e61db89be202013eb60576c1cc0d22597f8ef0fdcdaf49822b21561a863ec670",
-      "size": 4732
+      "sha256": "988ca0aca689eb40c1a8384bff54d5f026a7d0861509961f5efd54fb050d236e",
+      "size": 4856
     },
     {
       "path": "tests/test_noteri_gateway_legacy_v1_rebaseline.py",

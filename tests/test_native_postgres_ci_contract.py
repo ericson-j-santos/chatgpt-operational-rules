@@ -79,6 +79,7 @@ class NativePostgresCiContracts(unittest.TestCase):
         for fragment in ("needs.validate.outputs.prior_installer == 'true'",
                          "needs.debian-installer-isolated.result == 'skipped'",
                          "github.event.pull_request.draft == false", ".base.sha == $base",
-                         ".number == $pr", ".head.sha == $sha", ".head_repository.full_name == $repo",
+                         ".number == $pr", ".head.sha == $sha", ".head_repository.full_name == $repo", "gh api --paginate", ".expired == false",
+                         "Evidence digest mismatch", "Invalid installer receipt",
                          "Install, replay and inject readiness failure", "Preserve isolated installer evidence"):
             self.assertIn(fragment, self.text)

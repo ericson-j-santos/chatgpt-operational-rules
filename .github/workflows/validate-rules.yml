@@ -71,7 +71,7 @@ jobs:
         run: |
           set -euo pipefail
           api="repos/$GITHUB_REPOSITORY/actions"
-          runs="$(gh api "$api/workflows/validate-rules.yml/runs?event=pull_request&status=success&head_sha=$EXPECTED_SHA&per_page=100")"
+          runs="$(gh api --paginate "$api/workflows/validate-rules.yml/runs?event=pull_request&status=success&head_sha=$EXPECTED_SHA&per_page=100")"
           candidates="$(jq -r --arg sha "$EXPECTED_SHA" --arg base "$BASE_SHA" --arg owner "$GITHUB_REPOSITORY_OWNER" --arg repo "$GITHUB_REPOSITORY" --argjson pr "$PR_NUMBER" '
             .workflow_runs[] | select(.head_sha == $sha and .head_repository.full_name == $repo and
               .actor.login == $owner and .triggering_actor.login == $owner and
@@ -86,6 +86,32 @@ jobs:
                 (.labels | index("rules-ubuntu24-ephemeral")) and
                 any(.steps[]; .name == "Install, replay and inject readiness failure" and .conclusion == "success") and
                 any(.steps[]; .name == "Preserve isolated installer evidence" and .conclusion == "success"))] | length == 1' <<< "$jobs"; then
+              name="todo22-debian-installer-$run-$attempt"
+              artifacts="$(gh api "$api/runs/$run/artifacts?name=$name")"
+              record="$(jq -r --arg name "$name" '[.artifacts[] | select(.name == $name and .expired == false and .size_in_bytes < 1048576)] | if length == 1 then .[0] | [.id,.digest] | @tsv else empty end' <<< "$artifacts")"
+              [[ -n "$record" ]] || continue
+              read -r artifact digest <<< "$record"
+              [[ "$artifact" =~ ^[0-9]+$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || exit 1
+              bundle="$(mktemp "$RUNNER_TEMP/receipt.XXXXXXXX")"
+              gh api "$api/artifacts/$artifact/zip" > "$bundle"
+              python3 -I - "$bundle" "$digest" "$run" "$attempt" <<'PY'
+          import hashlib, json, os, pathlib, sys, zipfile
+          path, digest, run, attempt = sys.argv[1:]
+          if "sha256:" + hashlib.sha256(pathlib.Path(path).read_bytes()).hexdigest() != digest:
+              raise SystemExit("Evidence digest mismatch")
+          with zipfile.ZipFile(path) as archive:
+              item, = archive.infolist()
+              if item.filename != "todo22-debian-installer-evidence.json" or item.file_size > 1048576:
+                  raise SystemExit("Unexpected evidence file")
+              proof = json.loads(archive.read(item))
+          if not (proof.get("repository") == os.environ["GITHUB_REPOSITORY"] and
+                  proof.get("head_sha") == os.environ["EXPECTED_SHA"] and
+                  proof.get("correlation_id") == f"gha-{run}-{attempt}" and
+                  proof.get("environment") == "self-hosted-ubuntu-24.04-disposable" and
+                  proof.get("pilot_runtime_mutated") is False and proof.get("ready") is True and
+                  proof.get("activation_journal_cleared") is True):
+              raise SystemExit("Invalid installer receipt")
+          PY
               echo "Draft installer verified for $EXPECTED_SHA in $run/$attempt"
               echo "verified=true" >> "$GITHUB_OUTPUT"
               exit 0
