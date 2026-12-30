@@ -8,7 +8,7 @@ STEP = 'Start and verify native PostgreSQL 16 without containers'
 
 def verify(src: str) -> bool:
     required = (
-        'runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]',
+        'runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral, "r97-${{ github.run_id }}-${{ github.run_attempt }}-validate"]',
         'name: '+STEP,
         '--auth-host=scram-sha-256',
         '/usr/lib/postgresql/16/bin',
@@ -58,7 +58,7 @@ class NativePostgresCiContracts(unittest.TestCase):
         self.assertFalse(verify(self.text.replace('name: Start and verify native PostgreSQL 16 without containers','name: Native PostgreSQL omitted')))
 
     def test_hosted_or_shared_db_is_blocked(self):
-        self.assertFalse(verify(self.text.replace('runs-on: [self-hosted, Windows, X64, rules-windows-ephemeral]', 'runs-on: windows-latest')))
+        self.assertFalse(verify(self.text.replace('runs-on: [self-hosted, Windows, X64, rules-windows-ephemeral, "r97-${{ github.run_id }}-${{ github.run_attempt }}-gateway-windows-policy"]', 'runs-on: windows-latest')))
         self.assertFalse(verify(self.text + '\nALTER ROLE postgres'))
 
     def test_missing_execution_fails_closed(self):

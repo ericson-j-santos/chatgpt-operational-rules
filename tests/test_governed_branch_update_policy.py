@@ -145,7 +145,7 @@ class GovernedBranchPolicyTests(unittest.TestCase):
 
     def assert_ci_contract(self, workflow: str) -> None:
         # A CI deve usar PostgreSQL 16 nativo, nunca serviço Docker/espelho ECR.
-        self.assertIn("runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]", workflow)
+        self.assertIn("runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral, \"r97-${{ github.run_id }}-${{ github.run_attempt }}-validate\"]", workflow)
         self.assertIn("Start and verify native PostgreSQL 16 without containers", workflow)
         self.assertIn("--auth-host=scram-sha-256", workflow)
         self.assertIn("NATIVE_POSTGRES_VERSION_MISMATCH", workflow)

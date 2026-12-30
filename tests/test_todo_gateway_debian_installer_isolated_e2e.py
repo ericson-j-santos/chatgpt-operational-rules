@@ -536,7 +536,7 @@ def test_isolated_homologation_is_automatic_same_repo_and_reuses_canonical_insta
     assert job.count("github.event.pull_request.base.ref == 'main'") == 1
     assert job.count("github.event.pull_request.draft == true") == 1
     assert "needs: validate" in job
-    assert "runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral]" in job
+    assert "runs-on: [self-hosted, Linux, X64, rules-ubuntu24-ephemeral, \"r97-${{ github.run_id }}-${{ github.run_attempt }}-debian-installer-isolated\"]" in job
     assert "persist-credentials: false" in job
     assert "TODO22_RUNNER_ENVIRONMENT: ${{ runner.environment }}" in job
     assert job.count('TODO22_ACTOR="$ACTOR"') == 2
