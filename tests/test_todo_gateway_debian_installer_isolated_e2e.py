@@ -31,7 +31,7 @@ WORKFLOW = ROOT / ".github" / "workflows" / "validate-rules.yml"
 def _env() -> dict[str, str]:
     return {
         "GITHUB_ACTIONS": "true",
-        "TODO22_RUNNER_ENVIRONMENT": "github-hosted",
+        "TODO22_RUNNER_ENVIRONMENT": "self-hosted",
         "GITHUB_REPOSITORY": "ericson-j-santos/chatgpt-operational-rules",
         "TODO22_ACTOR": "ericson-j-santos",
         "TODO22_TRIGGERING_ACTOR": "ericson-j-santos",
@@ -54,7 +54,7 @@ def _trace(arguments: list[str]) -> str:
     )
 
 
-def test_context_accepts_only_clean_github_hosted_systemd_vm():
+def test_context_accepts_only_clean_self_hosted_systemd_vm():
     validate_execution_context(
         _env(),
         euid=0,
@@ -67,7 +67,7 @@ def test_context_accepts_only_clean_github_hosted_systemd_vm():
 @pytest.mark.parametrize(
     ("env_update", "euid", "pid1_name", "in_container", "collisions", "error"),
     [
-        ({"TODO22_RUNNER_ENVIRONMENT": "self-hosted"}, 0, "systemd", False, [], "github_hosted"),
+        ({"TODO22_RUNNER_ENVIRONMENT": "github-hosted"}, 0, "systemd", False, [], "self_hosted"),
         ({"TODO22_SOURCE_REF": "bad ref"}, 0, "systemd", False, [], "ref_mismatch"),
         ({"TODO22_PR_HEAD_REPOSITORY": "fork/repo"}, 0, "systemd", False, [], "pull_request_repository"),
         ({"TODO22_PR_AUTHOR": "other-user"}, 0, "systemd", False, [], "pull_request_owner"),
@@ -536,7 +536,7 @@ def test_isolated_homologation_is_automatic_same_repo_and_reuses_canonical_insta
     assert job.count("github.event.pull_request.base.ref == 'main'") == 1
     assert job.count("github.event.pull_request.draft == true") == 1
     assert "needs: validate" in job
-    assert "runs-on: ubuntu-24.04" in job
+    assert "runs-on: [self-hosted, Linux, X64, noteri, rules-disposable-systemd]" in job
     assert "persist-credentials: false" in job
     assert "TODO22_RUNNER_ENVIRONMENT: ${{ runner.environment }}" in job
     assert job.count('TODO22_ACTOR="$ACTOR"') == 2
